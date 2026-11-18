@@ -1,3 +1,4 @@
+
 import { useState } from "react";
 
 import KainTapWelcome from "./components/KainTapWelcome";
@@ -12,11 +13,16 @@ export default function App() {
 
   const [studentId, setStudentId] = useState("");
 
+  // Student login or guest login.
   const handleContinue = (id: string) => {
-    setStudentId(id);
+    // Keep numbers only. An empty string means Guest.
+    const normalizedId = id.replace(/\D/g, "");
+
+    setStudentId(normalizedId);
     setCurrentPage("dashboard");
   };
 
+  // Logout and return to Welcome Page.
   const handleLogout = () => {
     setStudentId("");
     setCurrentPage("welcome");
@@ -24,6 +30,7 @@ export default function App() {
 
   return (
     <>
+      {/* WELCOME PAGE */}
       {currentPage === "welcome" && (
         <KainTapWelcome
           onStartOrder={() => setCurrentPage("login")}
@@ -31,6 +38,7 @@ export default function App() {
         />
       )}
 
+      {/* STUDENT LOGIN MODAL */}
       {currentPage === "login" && (
         <>
           <KainTapWelcome
@@ -45,6 +53,7 @@ export default function App() {
         </>
       )}
 
+      {/* DASHBOARD */}
       {currentPage === "dashboard" && (
         <KainTapDashboard
           studentId={studentId}

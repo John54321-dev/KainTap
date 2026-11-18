@@ -1,5 +1,5 @@
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Home,
   LayoutGrid,
@@ -26,8 +26,15 @@ import {
   Salad,
   CheckCircle2,
   History,
+  Pencil,
+  Save,
+  Loader2,
 } from "lucide-react";
-
+import {
+  getStudentProfile,
+  updateStudentName,
+  type StudentProfile,
+} from "../services/studentVerification";
 type Props = {
   studentId: string;
   onLogout: () => void;
@@ -42,7 +49,12 @@ type MenuItem = {
   icon: "cake" | "meal" | "ramen" | "drink";
 };
 
-type ModalType = "cart" | "balance" | "orders" | null;
+type ModalType =
+  | "cart"
+  | "balance"
+  | "orders"
+  | "profile"
+  | null;
 type TabType = "Home" | "Menu" | "Checkout" | "Rewards";
 
 type Reward = {
@@ -223,6 +235,111 @@ export default function KainTapDashboard({
   const [balance, setBalance] = useState(250);
   const [points, setPoints] = useState(120);
   const [redeemedRewards, setRedeemedRewards] = useState<number[]>([]);
+  const [studentProfile, setStudentProfile] =
+  useState<StudentProfile | null>(null);
+
+const [profileLoading, setProfileLoading] = useState(false);
+const [profileSaving, setProfileSaving] = useState(false);
+const [profileError, setProfileError] = useState("");
+
+const [nameDraft, setNameDraft] = useState("");
+
+const [isEditingProfile, setIsEditingProfile] = useState(false);
+
+// Get the student's profile from the backend.
+useEffect(() => {
+  let cancelled = false;
+
+  const loadProfile = async () => {
+    if (!studentId) {
+      setStudentProfile(null);
+      return;
+    }
+
+    setProfileLoading(true);
+    setProfileError("");
+
+    try {
+      const profile = await getStudentProfile(studentId);
+
+      if (cancelled) return;
+
+      setStudentProfile(profile);
+      setNameDraft(profile.fullName || "");
+    } catch (error) {
+      if (cancelled) return;
+
+      setProfileError(
+        error instanceof Error
+          ? error.message
+          : "Unable to load student profile."
+      );
+    } finally {
+      if (!cancelled) {
+        setProfileLoading(false);
+      }
+    }
+  };
+
+  void loadProfile();
+
+  return () => {
+    cancelled = true;
+  };
+}, [studentId]);
+
+// Display the student's first name in dashboard greetings.
+const displayName =
+  studentProfile?.fullName?.trim() || "Student";
+
+const firstName =
+  displayName === "Student"
+    ? "Student"
+    : displayName.split(/\s+/)[0];
+
+    const saveStudentProfile = async () => {
+  if (!studentId) {
+    setProfileError("Guest accounts cannot edit student profiles.");
+    return;
+  }
+
+  const normalizedName = nameDraft.trim().replace(/\s+/g, " ");
+
+  if (normalizedName.length < 2) {
+    setProfileError("Please enter your complete name.");
+    return;
+  }
+
+  if (normalizedName.length > 100) {
+    setProfileError("Your name cannot exceed 100 characters.");
+    return;
+  }
+
+  setProfileSaving(true);
+  setProfileError("");
+
+  try {
+    const updatedProfile = await updateStudentName(
+      studentId,
+      normalizedName
+    );
+
+    setStudentProfile(updatedProfile);
+    setNameDraft(updatedProfile.fullName);
+    setIsEditingProfile(false);
+
+    setNotice("Your name was updated successfully!");
+  } catch (error) {
+    setProfileError(
+      error instanceof Error
+        ? error.message
+        : "Unable to update your name."
+    );
+  } finally {
+    setProfileSaving(false);
+  }
+};
+
 
   const filteredItems = useMemo(() => {
     return menuItems.filter((item) => {
@@ -356,13 +473,32 @@ export default function KainTapDashboard({
           </div>
 
           <div className="mt-3 text-center">
-            <h2 className="text-sm font-semibold">
-              Mary Rusi Mae Marie
-            </h2>
-            <p className="mt-1 break-all text-[10px] opacity-50">
-              {studentId || "Guest Student"}
-            </p>
-          </div>
+  <h2 className="text-sm font-semibold">
+    {profileLoading
+      ? "Loading profile..."
+      : displayName}
+  </h2>
+
+  <p className="mt-1 break-all text-[10px] opacity-50">
+    {studentId || "Guest Student"}
+  </p>
+
+  {studentId && (
+    <button
+      type="button"
+      onClick={() => {
+        setNameDraft(studentProfile?.fullName || "");
+        setProfileError("");
+        setIsEditingProfile(true);
+        setModal("profile");
+      }}
+      className="mt-3 inline-flex items-center gap-2 rounded-full bg-[#EFE3CC] px-3 py-2 text-xs font-semibold transition hover:bg-[#DCC9A4]"
+    >
+      <Pencil size={13} />
+      Edit Profile
+    </button>
+  )}
+</div>
 
           <nav className="mt-8 space-y-3">
             {navItems.map(({ name, icon: Icon }) => (
@@ -429,7 +565,7 @@ export default function KainTapDashboard({
                 <div>
                   <p className="text-xs opacity-60">Home</p>
                   <h1 className="mt-2 text-2xl font-bold">
-                    Welcome back, Rusi!
+                    Welcome back, {firstName}!
                   </h1>
                   <p className="mt-1 text-sm opacity-70">
                     What would you like to eat today?
@@ -557,7 +693,7 @@ export default function KainTapDashboard({
             <div>
               <header className="flex flex-wrap items-center justify-between gap-4">
                 <div>
-                  <p className="text-sm opacity-60">Welcome back, Rusi!</p>
+                  <p className="text-sm opacity-60"> Welcome back, {firstName}!</p>
                   <h1 className="mt-1 text-3xl font-bold">Menu</h1>
                   <p className="mt-1 text-sm opacity-70">
                     Choose your items
@@ -839,7 +975,7 @@ export default function KainTapDashboard({
 
                 <div className="flex min-h-[105px] flex-col justify-between rounded-[18px] bg-[#F9DA8A] p-4">
                   <p className="text-xs">Reward member</p>
-                  <p className="text-xl font-bold">Rusi</p>
+                  <p className="text-xl font-bold">{displayName}</p>
                 </div>
               </div>
 
@@ -1193,10 +1329,12 @@ export default function KainTapDashboard({
             <div className="flex items-center justify-between">
               <h2 className="text-2xl font-bold">
                 {modal === "cart"
-                  ? "Your Cart"
-                  : modal === "balance"
-                  ? "Account Balance"
-                  : "Recent Orders"}
+  ? "Your Cart"
+  : modal === "balance"
+  ? "Account Balance"
+  : modal === "profile"
+  ? "Edit Student Profile"
+  : "Recent Orders"}
               </h2>
 
               <button
@@ -1207,7 +1345,130 @@ export default function KainTapDashboard({
                 <X />
               </button>
             </div>
+                    {modal === "profile" && (
+  <div className="mt-6">
+    <div className="rounded-2xl bg-[#D3E5CC] p-5">
+      <div className="flex items-center gap-3">
+        <div className="flex h-12 w-12 items-center justify-center rounded-full bg-white">
+          <UserRound size={24} />
+        </div>
 
+        <div>
+          <h3 className="font-semibold">
+            Student Information
+          </h3>
+          <p className="text-xs opacity-60">
+            Your registered student details
+          </p>
+        </div>
+      </div>
+    </div>
+
+    {/* STUDENT ID - READ ONLY */}
+    <div className="mt-5">
+      <label className="mb-2 block text-sm font-semibold">
+        Student ID Number
+      </label>
+
+      <input
+        type="text"
+        value={studentId}
+        readOnly
+        disabled
+        className="w-full rounded-xl border border-[#2D2A26]/15 bg-[#EFEADE] px-4 py-3 font-semibold tracking-widest text-[#2D2A26]/70 outline-none"
+      />
+
+      <p className="mt-2 text-xs opacity-50">
+        Your Student ID cannot be changed.
+      </p>
+    </div>
+
+    {/* FULL NAME */}
+    <div className="mt-5">
+      <label className="mb-2 block text-sm font-semibold">
+        Full Name
+      </label>
+
+      <input
+        type="text"
+        value={nameDraft}
+        onChange={(e) => {
+          setNameDraft(e.target.value);
+          setProfileError("");
+        }}
+        disabled={profileSaving || !isEditingProfile}
+        placeholder="Enter your full name"
+        maxLength={100}
+        className="w-full rounded-xl border border-[#2D2A26]/15 bg-white px-4 py-3 outline-none transition focus:border-[#C73E1D] disabled:bg-[#EFEADE]"
+      />
+
+      <p className="mt-2 text-xs opacity-50">
+        You can update the name associated with your student account.
+      </p>
+    </div>
+
+    {/* ERROR MESSAGE */}
+    {profileError && (
+      <p
+        role="alert"
+        className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-700"
+      >
+        {profileError}
+      </p>
+    )}
+
+    {/* PROFILE BUTTONS */}
+    <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+      {!isEditingProfile ? (
+        <button
+          type="button"
+          onClick={() => {
+            setNameDraft(studentProfile?.fullName || "");
+            setProfileError("");
+            setIsEditingProfile(true);
+          }}
+          className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#C73E1D] px-5 py-3 font-semibold text-white transition hover:bg-[#AD3519]"
+        >
+          <Pencil size={17} />
+          Edit Name
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => void saveStudentProfile()}
+          disabled={profileSaving}
+          className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#C73E1D] px-5 py-3 font-semibold text-white transition hover:bg-[#AD3519] disabled:opacity-50"
+        >
+          {profileSaving ? (
+            <>
+              <Loader2 size={18} className="animate-spin" />
+              Saving...
+            </>
+          ) : (
+            <>
+              <Save size={18} />
+              Save Changes
+            </>
+          )}
+        </button>
+      )}
+
+      <button
+        type="button"
+        disabled={profileSaving}
+        onClick={() => {
+          setNameDraft(studentProfile?.fullName || "");
+          setProfileError("");
+          setIsEditingProfile(false);
+          setModal(null);
+        }}
+        className="flex-1 rounded-xl bg-[#EFE3CC] px-5 py-3 font-semibold transition hover:bg-[#DCC9A4] disabled:opacity-50"
+      >
+        Cancel
+      </button>
+    </div>
+  </div>
+)}
             {modal === "cart" && (
               <>
                 <div className="mt-6 space-y-3">
