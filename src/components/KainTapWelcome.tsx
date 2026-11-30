@@ -7,6 +7,7 @@ import {
   Soup,
   Utensils,
   Wallet,
+   ShieldCheck,
 } from "lucide-react";
 
 const foodIcons = [
@@ -20,11 +21,13 @@ const foodIcons = [
 type KainTapWelcomeProps = {
   onStartOrder?: () => void;
   onCheckBalance?: () => void;
+  onAdminLogin?: () => void;
 };
 
 export default function KainTapWelcome({
   onStartOrder,
   onCheckBalance,
+   onAdminLogin,
 }: KainTapWelcomeProps) {
   return (
     <main className="min-h-screen w-full overflow-x-hidden bg-[#F0E8DC] p-3 font-['Poppins',sans-serif] text-[#2D2A26] sm:p-5 lg:p-8">
@@ -35,9 +38,20 @@ export default function KainTapWelcome({
         <div className="flex min-h-[500px] flex-col justify-between rounded-[18px] bg-white/55 px-5 py-8 sm:min-h-[580px] sm:px-8 sm:py-10 md:min-h-[480px] md:px-10 lg:min-h-[850px] lg:rounded-[20px] lg:px-[clamp(2rem,5vw,90px)] lg:py-[clamp(3rem,8vh,100px)]">
 
           <div>
-            <div className="text-[25px] font-normal sm:text-[30px] lg:text-[32px]">
-              KainTap
-            </div>
+           <div className="flex items-center justify-between gap-3">
+  <div className="text-[25px] font-normal sm:text-[30px] lg:text-[32px]">
+    KainTap
+  </div>
+
+  <button
+    type="button"
+    onClick={onAdminLogin}
+    className="flex items-center gap-2 rounded-xl border border-[#DED4C8] bg-white px-3 py-2 text-xs font-semibold text-[#51483F] transition hover:border-[#C73E1D] hover:text-[#C73E1D] sm:text-sm"
+  >
+    <ShieldCheck size={17} />
+    Admin
+  </button>
+</div>
 
             <div className="mt-16 sm:mt-20 md:mt-16 lg:mt-[clamp(5rem,10vh,115px)]">
 

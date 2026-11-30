@@ -30,28 +30,28 @@ export default function StudentLogin({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
 
-  const studentId =
-    digits;
-
+  const studentId = digits;
   const isValid = digits.length === 7;
 
-  const handleKey = useCallback((key: string) => {
-    if (isSubmitting) return;
+  const handleKey = useCallback(
+    (key: string) => {
+      if (isSubmitting) return;
 
-    setError("");
+      setError("");
 
-    if (key === "Clear") {
-      setDigits("");
-    } else if (key === "Backspace") {
-      setDigits((prev) => prev.slice(0, -1));
-    } else if (/^[0-9]$/.test(key)) {
-      setDigits((prev) =>
-        prev.length < 7 ? prev + key : prev
-      );
-    }
-  }, [isSubmitting]);
+      if (key === "Clear") {
+        setDigits("");
+      } else if (key === "Backspace") {
+        setDigits((prev) => prev.slice(0, -1));
+      } else if (/^[0-9]$/.test(key)) {
+        setDigits((prev) =>
+          prev.length < 7 ? prev + key : prev
+        );
+      }
+    },
+    [isSubmitting]
+  );
 
-  // Save the ID to Supabase through the backend.
   const handleContinue = useCallback(async () => {
     if (digits.length !== 7 || isSubmitting) return;
 
@@ -60,8 +60,6 @@ export default function StudentLogin({
 
     try {
       await registerOrLoginStudent(digits);
-
-      // Continue after the backend confirms the save/login.
       onContinue(studentId);
     } catch (err) {
       setError(
@@ -74,13 +72,11 @@ export default function StudentLogin({
     }
   }, [digits, isSubmitting, onContinue, studentId]);
 
-  // Guest mode does not require a Student ID or database entry.
   const handleGuestContinue = () => {
     if (isSubmitting) return;
     onContinue("");
   };
 
-  // Physical keyboard support.
   useEffect(() => {
     const handleKeyboard = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -111,76 +107,78 @@ export default function StudentLogin({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#2D2A26]/60 p-3 backdrop-blur-sm sm:p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#2D2A26]/60 p-3 backdrop-blur-sm"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onBack();
+        if (e.target === e.currentTarget && !isSubmitting) {
+          onBack();
+        }
       }}
     >
       <section
         role="dialog"
         aria-modal="true"
         aria-labelledby="student-login-title"
-        className="relative grid max-h-[95vh] w-full max-w-5xl grid-cols-1 overflow-y-auto rounded-[24px] bg-[#F9F5EF] shadow-2xl lg:max-h-[90vh] lg:grid-cols-[0.85fr_1.15fr] lg:overflow-hidden"
+        className="relative grid w-full max-w-3xl grid-cols-1 overflow-hidden rounded-[22px] bg-[#F9F5EF] shadow-2xl md:max-h-[90vh] md:grid-cols-[0.85fr_1.15fr]"
       >
         {/* CLOSE BUTTON */}
         <button
           onClick={onBack}
           disabled={isSubmitting}
-          className="absolute right-3 top-3 z-20 rounded-full bg-white/80 p-2 transition hover:bg-white disabled:opacity-50 sm:right-4 sm:top-4"
+          className="absolute right-3 top-3 z-20 rounded-full bg-white/80 p-2 transition hover:bg-white disabled:opacity-50"
           aria-label="Close login"
         >
-          <X size={22} />
+          <X size={19} />
         </button>
 
         {/* LEFT PANEL */}
-        <div className="flex min-h-[210px] flex-col justify-between bg-gradient-to-br from-[#D3E5CC] to-[#C9D970] px-6 py-7 sm:min-h-[250px] sm:px-10 sm:py-9 lg:min-h-[650px] lg:px-12">
-          <div className="flex items-center gap-3">
+        <div className="flex flex-col justify-between bg-gradient-to-br from-[#D3E5CC] to-[#C9D970] px-6 py-6 md:min-h-[500px] md:px-7 md:py-8">
+          <div className="flex items-center gap-2">
             <button
               onClick={onBack}
               disabled={isSubmitting}
               className="rounded-full p-2 transition hover:bg-black/5"
               aria-label="Go back"
             >
-              <ArrowLeft size={25} />
+              <ArrowLeft size={21} />
             </button>
 
-            <h2 className="text-2xl font-semibold">KainTap</h2>
+            <h2 className="text-xl font-semibold">KainTap</h2>
           </div>
 
-          <div className="mt-8">
-            <h1 className="text-4xl font-bold leading-tight sm:text-5xl lg:text-6xl">
+          <div className="my-8 md:my-0">
+            <h1 className="text-4xl font-bold leading-tight lg:text-5xl">
               Hello,
               <br />
               student.
             </h1>
 
-            <p className="mt-4 text-base sm:text-lg lg:text-xl">
+            <p className="mt-3 text-sm leading-relaxed md:text-base">
               Identify yourself to start ordering.
             </p>
           </div>
 
-          <p className="mt-6 text-xs text-[#2D2A26]/60 sm:text-sm">
+          <p className="hidden text-xs text-[#2D2A26]/60 md:block">
             Quick, easy, and convenient campus ordering.
           </p>
         </div>
 
         {/* RIGHT PANEL */}
-        <div className="flex items-center justify-center px-5 py-7 sm:px-10 sm:py-9 lg:px-14 lg:py-10">
-          <div className="w-full max-w-md">
+        <div className="flex items-center justify-center overflow-y-auto px-5 py-6 sm:px-8 md:px-9 md:py-7">
+          <div className="w-full max-w-sm">
             <h2
               id="student-login-title"
-              className="text-2xl font-semibold sm:text-3xl"
+              className="text-xl font-semibold sm:text-2xl"
             >
               Enter your Student ID
             </h2>
 
-            <p className="mt-2 text-sm text-[#2D2A26]/70 sm:text-base">
+            <p className="mt-1.5 text-xs leading-relaxed text-[#2D2A26]/70 sm:text-sm">
               Enter your 7-digit Student ID or continue as a guest.
             </p>
 
             {/* STUDENT ID DISPLAY */}
             <div
-              className={`mt-6 flex min-h-[65px] items-center rounded-2xl border bg-[#D9D9D9]/40 px-5 text-2xl tracking-widest transition sm:mt-7 sm:min-h-[76px] sm:text-3xl ${
+              className={`mt-4 flex min-h-[55px] items-center rounded-xl border bg-[#D9D9D9]/40 px-4 text-xl tracking-[0.3em] transition sm:min-h-[62px] sm:text-2xl ${
                 digits.length > 0 && !isValid
                   ? "border-red-500"
                   : "border-[#2D2A26]/30"
@@ -194,17 +192,17 @@ export default function StudentLogin({
             </div>
 
             {/* KEYPAD */}
-            <div className="mt-5 grid grid-cols-3 gap-2.5 sm:mt-6 sm:gap-3">
+            <div className="mt-4 grid grid-cols-3 gap-2">
               {keys.flat().map((key) => (
                 <button
                   key={key}
                   type="button"
                   disabled={isSubmitting}
                   onClick={() => handleKey(key)}
-                  className="flex min-h-[55px] items-center justify-center rounded-xl bg-[#EFE3CC] text-xl font-semibold transition hover:bg-[#E2D2B5] active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-[70px] sm:rounded-2xl sm:text-2xl"
+                  className="flex min-h-[43px] items-center justify-center rounded-xl bg-[#EFE3CC] text-lg font-semibold transition hover:bg-[#E2D2B5] active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-[49px] sm:text-xl"
                 >
                   {key === "Backspace" ? (
-                    <Delete size={24} />
+                    <Delete size={20} />
                   ) : (
                     key
                   )}
@@ -213,7 +211,7 @@ export default function StudentLogin({
             </div>
 
             {/* DIGIT COUNTER */}
-            <div className="mt-3 flex items-center justify-between text-xs sm:text-sm">
+            <div className="mt-2 flex items-center justify-between text-[11px] sm:text-xs">
               <span className="text-[#2D2A26]/60">
                 {digits.length}/7 digits entered
               </span>
@@ -232,7 +230,7 @@ export default function StudentLogin({
             </div>
 
             {digits.length > 0 && digits.length < 7 && (
-              <p className="mt-2 text-sm text-red-600">
+              <p className="mt-1 text-xs text-red-600">
                 Please enter all 7 digits.
               </p>
             )}
@@ -241,53 +239,53 @@ export default function StudentLogin({
             {error && (
               <p
                 role="alert"
-                className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-700"
+                className="mt-2 rounded-lg bg-red-50 p-2.5 text-xs text-red-700"
               >
                 {error}
               </p>
             )}
 
-            {/* CONTINUE WITH STUDENT ID */}
+            {/* CONTINUE */}
             <button
               type="button"
               onClick={() => void handleContinue()}
               disabled={!isValid || isSubmitting}
-              className="mt-5 flex min-h-[62px] w-full items-center justify-center gap-3 rounded-2xl bg-[#C73E1D] text-lg font-semibold text-[#FBF7F0] transition hover:bg-[#AD3519] active:scale-[.99] disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-[68px] sm:text-xl"
+              className="mt-4 flex min-h-[49px] w-full items-center justify-center gap-2 rounded-xl bg-[#C73E1D] text-base font-semibold text-[#FBF7F0] transition hover:bg-[#AD3519] active:scale-[.99] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {isSubmitting ? (
                 <>
-                  <Loader2 className="animate-spin" size={24} />
+                  <Loader2 className="animate-spin" size={20} />
                   Saving...
                 </>
               ) : (
                 <>
-                  <Fingerprint size={24} />
+                  <Fingerprint size={20} />
                   Continue
                 </>
               )}
             </button>
 
             {/* DIVIDER */}
-            <div className="my-5 flex items-center gap-3">
+            <div className="my-3 flex items-center gap-3">
               <div className="h-px flex-1 bg-[#2D2A26]/20" />
-              <span className="text-xs font-medium text-[#2D2A26]/50">
+              <span className="text-[10px] font-medium text-[#2D2A26]/50">
                 OR
               </span>
               <div className="h-px flex-1 bg-[#2D2A26]/20" />
             </div>
 
-            {/* CONTINUE AS GUEST */}
+            {/* GUEST */}
             <button
               type="button"
               onClick={handleGuestContinue}
               disabled={isSubmitting}
-              className="flex min-h-[58px] w-full items-center justify-center gap-3 rounded-2xl border-2 border-[#2D2A26]/20 bg-transparent text-base font-semibold text-[#2D2A26] transition hover:border-[#2D2A26]/40 hover:bg-[#EFE3CC]/60 disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border-2 border-[#2D2A26]/20 bg-transparent text-sm font-semibold text-[#2D2A26] transition hover:border-[#2D2A26]/40 hover:bg-[#EFE3CC]/60 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <UserRound size={22} />
+              <UserRound size={19} />
               Continue as Guest
             </button>
 
-            <p className="mt-3 text-center text-xs text-[#2D2A26]/55">
+            <p className="mt-2 text-center text-[10px] leading-relaxed text-[#2D2A26]/55">
               No registration page is required. Enter your Student ID
               to continue, or choose guest mode.
             </p>

@@ -1,20 +1,26 @@
 
 import { createClient } from '@supabase/supabase-js';
 import dotenv from 'dotenv';
+import path from 'path';
+import { fileURLToPath } from 'url';
 
-dotenv.config();
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+// Always load the .env beside this file (backend/.env)
+dotenv.config({
+  path: path.join(__dirname, '.env'),
+  override: true,
+});
 
 const SUPABASE_URL = process.env.SUPABASE_URL?.trim();
 const SUPABASE_SERVICE_KEY =
   process.env.SUPABASE_SERVICE_KEY?.trim();
 
 if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) {
-  throw new Error(
-    'Missing SUPABASE_URL or SUPABASE_SERVICE_KEY.'
-  );
+  throw new Error('Missing backend Supabase configuration.');
 }
 
-// Diagnose the key without printing the secret
 let detectedRole = 'Unknown';
 
 try {

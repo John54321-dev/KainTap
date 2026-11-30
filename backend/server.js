@@ -3,7 +3,7 @@ import supabase from './supabaseClient.js';
 import express from 'express';
 import cors from 'cors';
 import studentVerificationRoutes from './routes/studentVerification.js';
-
+import adminRoutes from './routes/admin.js';
 // ==========================================
 // EXPRESS APP
 // ==========================================
@@ -46,6 +46,7 @@ app.use(
   '/api/student-verification',
   studentVerificationRoutes
 );
+app.use('/api/admin', adminRoutes);
 app.get('/api/test-supabase', async (req, res) => {
   try {
     const { data, error } = await supabase
@@ -87,7 +88,6 @@ app.use((req, res) => {
     message: 'API endpoint not found.',
   });
 });
-
 // ==========================================
 // GLOBAL ERROR HANDLER
 // ==========================================
