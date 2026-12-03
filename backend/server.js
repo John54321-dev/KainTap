@@ -4,6 +4,8 @@ import express from 'express';
 import cors from 'cors';
 import studentVerificationRoutes from './routes/studentVerification.js';
 import adminRoutes from './routes/admin.js';
+import contentRoutes from './routes/content.js';
+import studentOrderRoutes from './routes/student-orders.js';
 // ==========================================
 // EXPRESS APP
 // ==========================================
@@ -46,6 +48,8 @@ app.use(
   '/api/student-verification',
   studentVerificationRoutes
 );
+app.use('/api/student-orders', studentOrderRoutes);
+app.use('/api/content', contentRoutes);
 app.use('/api/admin', adminRoutes);
 app.get('/api/test-supabase', async (req, res) => {
   try {

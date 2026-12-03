@@ -5,6 +5,10 @@ import supabase from '../supabaseClient.js';
 
 const router = express.Router();
 
+// ==========================================
+// RATE LIMITERS
+// ==========================================
+
 const verificationLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 30,
@@ -19,8 +23,21 @@ const profileLimiter = rateLimit({
   legacyHeaders: false,
 });
 
+const walletLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// ==========================================
+// STUDENT ID VALIDATION
+// ==========================================
+
 function normalizeStudentId(value) {
-  if (typeof value !== 'string') return null;
+  if (typeof value !== 'string') {
+    return null;
+  }
 
   const normalized = value.trim().replace(/-/g, '');
 
@@ -30,12 +47,15 @@ function normalizeStudentId(value) {
 }
 
 // ==========================================
-// VERIFY OR REGISTER STUDENT
+// VERIFY EXISTING STUDENT
+// POST /api/student-verification/verify
 // ==========================================
 
 router.post('/verify', verificationLimiter, async (req, res) => {
   try {
-    const normalizedId = normalizeStudentId(req.body?.studentId);
+    const normalizedId = normalizeStudentId(
+      req.body?.studentId
+    );
 
     if (!normalizedId) {
       return res.status(400).json({
@@ -44,12 +64,12 @@ router.post('/verify', verificationLimiter, async (req, res) => {
       });
     }
 
-    const { data: existingStudent, error: lookupError } =
-      await supabase
-        .from('students')
-        .select('id, student_id, full_name, is_active')
-        .eq('student_id', normalizedId)
-        .maybeSingle();
+    // Find an existing student.
+    const { data: student, error: lookupError } = await supabase
+      .from('students')
+      .select('id, student_id, full_name, is_active')
+      .eq('student_id', normalizedId)
+      .maybeSingle();
 
     if (lookupError) {
       console.error('STUDENT LOOKUP ERROR:', lookupError);
@@ -60,30 +80,12 @@ router.post('/verify', verificationLimiter, async (req, res) => {
       });
     }
 
-    let student = existingStudent;
-
-    // Register a student if the ID does not exist.
+    // Do not automatically register unknown students.
     if (!student) {
-      const { data: newStudent, error: insertError } =
-        await supabase
-          .from('students')
-          .insert({
-            student_id: normalizedId,
-            is_active: true,
-          })
-          .select('id, student_id, full_name, is_active')
-          .single();
-
-      if (insertError) {
-        console.error('STUDENT REGISTRATION ERROR:', insertError);
-
-        return res.status(500).json({
-          valid: false,
-          message: 'Unable to register student.',
-        });
-      }
-
-      student = newStudent;
+      return res.status(404).json({
+        valid: false,
+        message: 'Student ID was not found. Please contact the administrator.',
+      });
     }
 
     if (student.is_active !== true) {
@@ -93,8 +95,7 @@ router.post('/verify', verificationLimiter, async (req, res) => {
       });
     }
 
-    // Login history is optional. A missing history table
-    // should not block the student from entering the dashboard.
+    // Login history is optional.
     const { error: loginError } = await supabase
       .from('student_logins')
       .insert({
@@ -112,11 +113,13 @@ router.post('/verify', verificationLimiter, async (req, res) => {
       valid: true,
       message: 'Student verified successfully.',
       student: {
+        id: student.id,
         studentId: student.student_id,
         fullName: student.full_name || '',
         isActive: student.is_active,
       },
     });
+
   } catch (error) {
     console.error('STUDENT VERIFICATION ERROR:', error);
 
@@ -129,6 +132,7 @@ router.post('/verify', verificationLimiter, async (req, res) => {
 
 // ==========================================
 // GET STUDENT PROFILE
+// GET /api/student-verification/:studentId/profile
 // ==========================================
 
 router.get(
@@ -149,7 +153,7 @@ router.get(
 
       const { data: student, error } = await supabase
         .from('students')
-        .select('student_id, full_name, is_active')
+        .select('id, student_id, full_name, is_active')
         .eq('student_id', normalizedId)
         .maybeSingle();
 
@@ -179,11 +183,13 @@ router.get(
       return res.json({
         success: true,
         student: {
+          id: student.id,
           studentId: student.student_id,
           fullName: student.full_name || '',
           isActive: student.is_active,
         },
       });
+
     } catch (error) {
       console.error('GET PROFILE ERROR:', error);
 
@@ -196,7 +202,105 @@ router.get(
 );
 
 // ==========================================
+// GET STUDENT WALLET AND REWARD POINTS
+// GET /api/student-verification/:studentId/wallet
+// ==========================================
+
+router.get(
+  '/:studentId/wallet',
+  walletLimiter,
+  async (req, res) => {
+    try {
+      const normalizedId = normalizeStudentId(
+        req.params.studentId
+      );
+
+      if (!normalizedId) {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid Student ID.',
+        });
+      }
+
+      // Find the student first.
+      const { data: student, error: studentError } = await supabase
+        .from('students')
+        .select('id, student_id, is_active')
+        .eq('student_id', normalizedId)
+        .maybeSingle();
+
+      if (studentError) {
+        console.error('WALLET STUDENT LOOKUP ERROR:', studentError);
+
+        return res.status(500).json({
+          success: false,
+          message: 'Unable to verify student account.',
+        });
+      }
+
+      if (!student) {
+        return res.status(404).json({
+          success: false,
+          message: 'Student account was not found.',
+        });
+      }
+
+      if (student.is_active !== true) {
+        return res.status(403).json({
+          success: false,
+          message: 'Student account is inactive.',
+        });
+      }
+
+      // Retrieve the student's wallet.
+      const { data: wallet, error: walletError } = await supabase
+        .from('wallets')
+        .select('balance, reward_points')
+        .eq('student_uuid', student.id)
+        .maybeSingle();
+
+      if (walletError) {
+        console.error('WALLET LOOKUP ERROR:', walletError);
+
+        return res.status(500).json({
+          success: false,
+          message: 'Unable to retrieve student wallet.',
+        });
+      }
+
+      const rewardPoints = Number(
+        wallet?.reward_points ?? 0
+      );
+
+      const balance = Number(
+        wallet?.balance ?? 0
+      );
+
+      return res.json({
+        success: true,
+        message: 'Student wallet retrieved successfully.',
+        data: {
+          studentId: student.student_id,
+          balance,
+          rewardPoints,
+          reward_points: rewardPoints,
+        },
+      });
+
+    } catch (error) {
+      console.error('GET STUDENT WALLET ERROR:', error);
+
+      return res.status(500).json({
+        success: false,
+        message: 'Unable to retrieve student wallet.',
+      });
+    }
+  }
+);
+
+// ==========================================
 // UPDATE STUDENT NAME
+// PATCH /api/student-verification/:studentId/profile
 // ==========================================
 
 router.patch(
@@ -253,7 +357,7 @@ router.patch(
       if (existingStudent.is_active !== true) {
         return res.status(403).json({
           success: false,
-          message: 'This student account is inactive.',
+          message: 'Student account is inactive.',
         });
       }
 
@@ -285,6 +389,7 @@ router.patch(
           isActive: updatedStudent.is_active,
         },
       });
+
     } catch (error) {
       console.error('UPDATE PROFILE ERROR:', error);
 

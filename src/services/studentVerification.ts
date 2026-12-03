@@ -4,6 +4,7 @@ const API_URL = (
 ).replace(/\/+$/, "");
 
 export type StudentProfile = {
+  id?: string;
   studentId: string;
   fullName: string;
   isActive: boolean;
@@ -44,13 +45,13 @@ async function readResponse<T>(response: Response): Promise<T> {
 }
 
 // ==========================================
-// STUDENT LOGIN
+// VERIFY EXISTING STUDENT
 // ==========================================
 
 export async function registerOrLoginStudent(
   studentId: string
 ): Promise<StudentLoginResponse> {
-  const normalizedId = studentId.replace(/-/g, "").trim();
+  const normalizedId = studentId.trim().replace(/-/g, "");
 
   if (!/^[0-9]{7}$/.test(normalizedId)) {
     throw new Error("Student ID must contain exactly 7 digits.");
@@ -85,7 +86,7 @@ export async function registerOrLoginStudent(
 export async function getStudentProfile(
   studentId: string
 ): Promise<StudentProfile> {
-  const normalizedId = studentId.replace(/-/g, "").trim();
+  const normalizedId = studentId.trim().replace(/-/g, "");
 
   if (!/^[0-9]{7}$/.test(normalizedId)) {
     throw new Error("Invalid Student ID.");
@@ -105,14 +106,19 @@ export async function getStudentProfile(
 }
 
 // ==========================================
-// UPDATE STUDENT NAME
+// STUDENT PROFILE EDITING
 // ==========================================
+
+// Student profile changes must be managed by the administrator.
+// This export temporarily preserves compatibility with the dashboard.
+
+
 
 export async function updateStudentName(
   studentId: string,
   fullName: string
 ): Promise<StudentProfile> {
-  const normalizedId = studentId.replace(/-/g, "").trim();
+  const normalizedId = studentId.trim().replace(/-/g, "");
   const normalizedName = fullName.trim().replace(/\s+/g, " ");
 
   if (!/^[0-9]{7}$/.test(normalizedId)) {
@@ -136,11 +142,14 @@ export async function updateStudentName(
     }
   );
 
-  const data = await readResponse<ProfileResponse>(response);
+  const result = await readResponse<ProfileResponse>(response);
 
-  if (!data.student) {
-    throw new Error("Updated profile was not returned.");
+  if (!result.success || !result.student) {
+    throw new Error(
+      result.message || "Unable to update student name."
+    );
   }
 
-  return data.student;
+  return result.student;
 }
+

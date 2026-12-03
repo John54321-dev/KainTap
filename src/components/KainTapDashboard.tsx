@@ -1,61 +1,51 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
-  Home,
-  LayoutGrid,
-  ShoppingCart,
-  Star,
-  Search,
-  ShoppingBag,
-  PlusCircle,
-  Utensils,
-  CakeSlice,
-  Drumstick,
-  Soup,
-  CupSoda,
-  X,
-  Minus,
-  Plus,
-  Trash2,
-  Wallet,
-  UserRound,
-  ChevronRight,
-  Pizza,
-  Gift,
-  Coffee,
-  Salad,
-  CheckCircle2,
-  History,
-  Pencil,
-  Save,
-  Loader2,
+  Home, LayoutGrid, ShoppingCart, Star, Search, ShoppingBag,
+  PlusCircle, Utensils, CakeSlice, Drumstick, Soup, CupSoda,
+  X, Minus, Plus, Trash2, UserRound, ChevronRight, Pizza,
+  Gift, Salad, CheckCircle2, Loader2, Megaphone, Receipt,
+  Bell, History, Clock, RefreshCw, LogOut,
 } from "lucide-react";
+
 import {
   getStudentProfile,
   updateStudentName,
   type StudentProfile,
 } from "../services/studentVerification";
+
+const API_URL = (
+  import.meta.env.VITE_API_URL || "http://localhost:5000"
+).replace(/\/$/, "");
+
 type Props = {
   studentId: string;
   onLogout: () => void;
 };
 
+type Announcement = {
+  id: number | string;
+  title: string;
+  message: string;
+};
+
+type DashboardContent = {
+  welcome_title: string;
+  welcome_message: string;
+  promo_title: string;
+  promo_message: string;
+};
+
 type MenuItem = {
   id: number;
   name: string;
+  description: string;
   price: number;
   category: string;
   imageUrl?: string;
+  isPopularToday: boolean;
   icon: "cake" | "meal" | "ramen" | "drink";
 };
-
-type ModalType =
-  | "cart"
-  | "balance"
-  | "orders"
-  | "profile"
-  | null;
-type TabType = "Home" | "Menu" | "Checkout" | "Rewards";
 
 type Reward = {
   id: number;
@@ -66,294 +56,619 @@ type Reward = {
   background: string;
 };
 
-const menuItems: MenuItem[] = [
-  {
-    id: 1,
-    name: "Blueberry Cheesecake",
-    price: 150,
-    category: "Desserts",
-    imageUrl: "",
-    icon: "cake",
-  },
-  {
-    id: 2,
-    name: "Chicken Adobo",
-    price: 100,
-    category: "Meals",
-    imageUrl: "",
-    icon: "meal",
-  },
-  {
-    id: 3,
-    name: "Ramen Mamen",
-    price: 100,
-    category: "Meals",
-    imageUrl: "",
-    icon: "ramen",
-  },
-  {
-    id: 4,
-    name: "Sisigsilog",
-    price: 100,
-    category: "Meals",
-    imageUrl: "",
-    icon: "meal",
-  },
-  {
-    id: 5,
-    name: "French Fries",
-    price: 50,
-    category: "Snacks",
-    imageUrl: "",
-    icon: "meal",
-  },
-  {
-    id: 6,
-    name: "Iced Drink",
-    price: 70,
-    category: "Drinks",
-    imageUrl: "",
-    icon: "drink",
-  },
-];
+type Order = {
+  id: string;
+  total_amount: number;
+  status: string;
+  created_at: string;
+  items?: {
+    item_name: string;
+    quantity: number;
+    unit_price: number;
+    line_total?: number;
+  }[];
+};
 
-const recentOrders = [
-  { id: 1, name: "Sisigsilog", price: 100 },
-  { id: 2, name: "Pizza", price: 70 },
-  { id: 3, name: "French Fries", price: 50 },
-];
+type StudentNotification = {
+  id: string;
+  title: string;
+  message: string;
+  type?: string;
+  is_read: boolean;
+};
 
-const recentActivity = [
-  { id: 1, name: "Order #1", amount: "-₱160.00", points: "-16 pts" },
-  { id: 2, name: "Points earned", amount: "", points: "+16 pts" },
-  { id: 3, name: "Free drink", amount: "", points: "-100 pts" },
-];
-
-const rewards: Reward[] = [
-  {
-    id: 1,
-    name: "Free Drink",
-    description: "Redeem a free drink",
-    points: 100,
-    icon: "drink",
-    background: "bg-[#EFE3CC]",
-  },
-  {
-    id: 2,
-    name: "Free Snack",
-    description: "Redeem a free snack",
-    points: 150,
-    icon: "snack",
-    background: "bg-[#D3E5CC]",
-  },
-  {
-    id: 3,
-    name: "₱50 off meal",
-    description: "Get ₱50 off your meal",
-    points: 200,
-    icon: "meal",
-    background: "bg-[#DCC9A4]",
-  },
-];
-
-const categories = [
-  { name: "All", icon: LayoutGrid },
-  { name: "Burgers", icon: Utensils },
-  { name: "Meals", icon: Drumstick },
-  { name: "Snacks", icon: Pizza },
-  { name: "Drinks", icon: CupSoda },
-  { name: "Desserts", icon: CakeSlice },
-];
+type TabType = "Home" | "Menu" | "Checkout" | "Rewards" | "History";
+type ModalType = "cart" | "profile" | null;
 
 function FoodImage({
   item,
   className = "",
+  onImageClick,
 }: {
   item: MenuItem;
   className?: string;
+  onImageClick?: (url: string, name: string) => void;
 }) {
   const [imageFailed, setImageFailed] = useState(false);
 
   const Icon =
-    item.icon === "cake"
-      ? CakeSlice
-      : item.icon === "ramen"
-      ? Soup
-      : item.icon === "drink"
-      ? CupSoda
-      : Drumstick;
+    item.icon === "cake" ? CakeSlice :
+    item.icon === "ramen" ? Soup :
+    item.icon === "drink" ? CupSoda : Drumstick;
 
   const background =
-    item.icon === "cake"
-      ? "bg-[#DCC9A4]"
-      : item.icon === "ramen"
-      ? "bg-[#FFD5C6]"
-      : item.icon === "drink"
-      ? "bg-[#A5C99C]"
-      : "bg-[#EFE3CC]";
+    item.icon === "cake" ? "bg-[#DCC9A4]" :
+    item.icon === "ramen" ? "bg-[#FFD5C6]" :
+    item.icon === "drink" ? "bg-[#A5C99C]" : "bg-[#EFE3CC]";
 
   if (item.imageUrl && !imageFailed) {
     return (
-      <div className={`overflow-hidden ${className}`}>
+      <button
+        type="button"
+        onClick={() => onImageClick?.(item.imageUrl!, item.name)}
+        className={`group relative block cursor-zoom-in overflow-hidden ${className}`}
+      >
         <img
           src={item.imageUrl}
           alt={item.name}
-          className="h-full w-full object-cover"
+          className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
           onError={() => setImageFailed(true)}
         />
-      </div>
+      </button>
     );
   }
 
   return (
-    <div
-      className={`flex items-center justify-center ${background} ${className}`}
-    >
-      <Icon size={42} strokeWidth={1.6} className="text-[#2D2A26]" />
+    <div className={`flex items-center justify-center ${background} ${className}`}>
+      <Icon size={42} strokeWidth={1.6} />
     </div>
   );
 }
 
 function RewardIcon({ type }: { type: Reward["icon"] }) {
-  if (type === "drink") return <CupSoda size={28} strokeWidth={1.5} />;
-  if (type === "snack") return <Salad size={28} strokeWidth={1.5} />;
-  return <Soup size={28} strokeWidth={1.5} />;
+  if (type === "drink") return <CupSoda size={28} />;
+  if (type === "snack") return <Salad size={28} />;
+  return <Soup size={28} />;
+}
+
+function getStudentInitials(fullName: string): string {
+  const nameParts = fullName.trim().split(/\s+/).filter(Boolean);
+
+  if (nameParts.length === 0) return "KT";
+
+  if (nameParts.length === 1) {
+    return nameParts[0].charAt(0).toUpperCase();
+  }
+
+  return (
+    nameParts[0].charAt(0) +
+    nameParts[nameParts.length - 1].charAt(0)
+  ).toUpperCase();
+}
+
+function getOrderStatus(status: string) {
+  const value = String(status || "").toLowerCase();
+
+  if (["completed", "confirmed", "paid"].includes(value)) {
+    return {
+      label: "Successful",
+      className: "bg-green-100 text-green-700",
+      icon: CheckCircle2,
+    };
+  }
+
+  if (value === "cancelled") {
+    return {
+      label: "Cancelled",
+      className: "bg-red-100 text-red-700",
+      icon: X,
+    };
+  }
+
+  if (value === "preparing" || value === "ready") {
+    return {
+      label: value === "ready" ? "Ready for pickup" : "Preparing",
+      className: "bg-blue-100 text-blue-700",
+      icon: Clock,
+    };
+  }
+
+  return {
+    label: "Pending",
+    className: "bg-yellow-100 text-yellow-800",
+    icon: Clock,
+  };
 }
 
 export default function KainTapDashboard({
   studentId,
   onLogout,
 }: Props) {
-  const [activeTab, setActiveTab] = useState<TabType>("Menu");
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+
+  const [activeTab, setActiveTab] = useState<TabType>("Home");
   const [activeCategory, setActiveCategory] = useState("All");
   const [search, setSearch] = useState("");
+
+  const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
+  const [rewards, setRewards] = useState<Reward[]>([]);
+  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
+
+  const [dashboardContent, setDashboardContent] =
+    useState<DashboardContent>({
+      welcome_title: "Welcome back!",
+      welcome_message: "What would you like to eat today?",
+      promo_title: "Hungry? Start your order",
+      promo_message: "Find something delicious today.",
+    });
+
+  const [contentLoading, setContentLoading] = useState(true);
+  const [contentError, setContentError] = useState("");
+
+  const [studentProfile, setStudentProfile] =
+    useState<StudentProfile | null>(null);
+  const [profileLoading, setProfileLoading] = useState(false);
+
+  const [editingName, setEditingName] = useState(false);
+  const [nameDraft, setNameDraft] = useState("");
+  const [savingName, setSavingName] = useState(false);
 
   const [cart, setCart] = useState<Record<number, number>>({});
   const [modal, setModal] = useState<ModalType>(null);
   const [notice, setNotice] = useState("");
+  const [noticeModalOpen, setNoticeModalOpen] = useState(false);
+  const [checkoutLoading, setCheckoutLoading] = useState(false);
 
-  const [balance, setBalance] = useState(250);
-  const [points, setPoints] = useState(120);
-  const [redeemedRewards, setRedeemedRewards] = useState<number[]>([]);
-  const [studentProfile, setStudentProfile] =
-  useState<StudentProfile | null>(null);
+  const [points, setPoints] = useState(0);
+  const [pointsLoading, setPointsLoading] = useState(true);
 
-const [profileLoading, setProfileLoading] = useState(false);
-const [profileSaving, setProfileSaving] = useState(false);
-const [profileError, setProfileError] = useState("");
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [ordersLoading, setOrdersLoading] = useState(false);
 
-const [nameDraft, setNameDraft] = useState("");
+  const [notificationOpen, setNotificationOpen] = useState(false);
+  const [notificationsLoading, setNotificationsLoading] = useState(false);
 
-const [isEditingProfile, setIsEditingProfile] = useState(false);
+  const [readAnnouncementIds, setReadAnnouncementIds] =
+    useState<Set<string>>(() => {
+      try {
+        const saved = localStorage.getItem(
+          `kaintap_read_announcements_${studentId}`
+        );
 
-// Get the student's profile from the backend.
-useEffect(() => {
-  let cancelled = false;
+        const parsed = saved ? JSON.parse(saved) : [];
+        return new Set(
+          Array.isArray(parsed) ? parsed.map(String) : []
+        );
+      } catch {
+        return new Set();
+      }
+    });
 
-  const loadProfile = async () => {
+  const [selectedImage, setSelectedImage] = useState<{
+    url: string;
+    name: string;
+  } | null>(null);
+
+  const [notifications, setNotifications] =
+    useState<StudentNotification[]>([]);
+
+  const showNotice = (message: string) => {
+    setNotice(message);
+    setNoticeModalOpen(true);
+  };
+
+  // Save read notification IDs in this browser.
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        `kaintap_read_announcements_${studentId}`,
+        JSON.stringify([...readAnnouncementIds])
+      );
+    } catch (error) {
+      console.error("Unable to save notification read status:", error);
+    }
+  }, [readAnnouncementIds, studentId]);
+
+  // Create notifications from announcements.
+  useEffect(() => {
+    setNotificationsLoading(true);
+
+    const announcementNotifications: StudentNotification[] =
+      announcements.map((announcement) => {
+        const id = `announcement-${announcement.id}`;
+
+        return {
+          id,
+          title: announcement.title,
+          message: announcement.message,
+          type: "announcement",
+          is_read: readAnnouncementIds.has(id),
+        };
+      });
+
+    setNotifications(announcementNotifications);
+    setNotificationsLoading(false);
+  }, [announcements, readAnnouncementIds]);
+
+  const unreadCount = notifications.filter(
+    (item) => !item.is_read
+  ).length;
+
+  const markNotificationRead = (id: string) => {
+    setReadAnnouncementIds((current) => {
+      const updated = new Set(current);
+      updated.add(id);
+      return updated;
+    });
+
+    setNotifications((current) =>
+      current.map((item) =>
+        item.id === id ? { ...item, is_read: true } : item
+      )
+    );
+  };
+
+  const markAllNotificationsRead = () => {
+    const allIds = notifications.map((item) => item.id);
+
+    setReadAnnouncementIds((current) => {
+      const updated = new Set(current);
+      allIds.forEach((id) => updated.add(id));
+      return updated;
+    });
+
+    setNotifications((current) =>
+      current.map((item) => ({ ...item, is_read: true }))
+    );
+  };
+
+  // Load public dashboard content.
+  useEffect(() => {
+    let cancelled = false;
+
+    const fetchContent = async (endpoint: string) => {
+      const response = await fetch(`${API_URL}/api/content/${endpoint}`);
+
+      if (!response.ok) {
+        throw new Error(`Unable to load ${endpoint}.`);
+      }
+
+      const result = await response.json();
+
+      if (result.success === false) {
+        throw new Error(result.message || `Unable to load ${endpoint}.`);
+      }
+
+      return result.data ?? [];
+    };
+
+    const loadContent = async () => {
+      const results = await Promise.allSettled([
+        fetchContent("menu-items"),
+        fetchContent("rewards"),
+        fetchContent("announcements"),
+        fetchContent("dashboard-content"),
+      ]);
+
+      if (cancelled) return;
+
+      const errors: string[] = [];
+
+      if (results[0].status === "fulfilled") {
+        const data = Array.isArray(results[0].value)
+          ? results[0].value
+          : [];
+
+        setMenuItems(
+          data
+            .filter((item: any) => item.is_available === true)
+            .map((item: any) => {
+              const category = String(item.category || "Meals");
+              const name = String(item.name || "").toLowerCase();
+              const normalized = category.toLowerCase();
+
+              let icon: MenuItem["icon"] = "meal";
+
+              if (normalized.includes("dessert") || name.includes("cake")) {
+                icon = "cake";
+              } else if (
+                normalized.includes("drink") ||
+                name.includes("juice") ||
+                name.includes("coffee")
+              ) {
+                icon = "drink";
+              } else if (
+                name.includes("ramen") ||
+                name.includes("noodle") ||
+                name.includes("soup")
+              ) {
+                icon = "ramen";
+              }
+
+              return {
+                id: Number(item.id),
+                name: String(item.name || "Unnamed Item"),
+                description: String(
+                  item.description || "No description available."
+                ),
+                price: Number(item.price || 0),
+                category,
+                imageUrl: item.image_url || "",
+                isPopularToday: item.is_popular_today === true,
+                icon,
+              };
+            })
+        );
+      } else {
+        errors.push("Menu items could not be loaded.");
+      }
+
+      if (results[1].status === "fulfilled") {
+        const data = Array.isArray(results[1].value)
+          ? results[1].value
+          : [];
+
+        const backgrounds = [
+          "bg-[#EFE3CC]",
+          "bg-[#D3E5CC]",
+          "bg-[#DCC9A4]",
+        ];
+
+        setRewards(
+          data
+            .filter((item: any) => item.is_available === true)
+            .map((item: any, index: number) => {
+              const name = String(item.name || "").toLowerCase();
+              const savedIcon = String(item.icon || "").toLowerCase();
+
+              let icon: Reward["icon"] = "meal";
+
+              if (savedIcon.includes("drink") || name.includes("drink")) {
+                icon = "drink";
+              } else if (
+                savedIcon.includes("snack") ||
+                name.includes("snack")
+              ) {
+                icon = "snack";
+              }
+
+              return {
+                id: Number(item.id),
+                name: String(item.name || "Unnamed Reward"),
+                description: String(item.description || ""),
+                points: Number(item.points_cost || 0),
+                icon,
+                background: backgrounds[index % backgrounds.length],
+              };
+            })
+        );
+      } else {
+        errors.push("Rewards could not be loaded.");
+      }
+
+      if (results[2].status === "fulfilled") {
+        const data = Array.isArray(results[2].value)
+          ? results[2].value
+          : [];
+
+        setAnnouncements(
+          data.map((item: any) => ({
+            id: item.id,
+            title: String(item.title || ""),
+            message: String(item.message || ""),
+          }))
+        );
+      } else {
+        errors.push("Announcements could not be loaded.");
+      }
+
+      if (results[3].status === "fulfilled") {
+        const raw = results[3].value;
+        const data = Array.isArray(raw) ? raw[0] : raw;
+
+        if (data && typeof data === "object") {
+          setDashboardContent((current) => ({
+            ...current,
+            welcome_title: data.welcome_title ?? current.welcome_title,
+            welcome_message: data.welcome_message ?? current.welcome_message,
+            promo_title: data.promo_title ?? current.promo_title,
+            promo_message: data.promo_message ?? current.promo_message,
+          }));
+        }
+      } else {
+        errors.push("Dashboard content could not be loaded.");
+      }
+
+      setContentError(errors.join(" "));
+      setContentLoading(false);
+    };
+
+    void loadContent();
+
+    const interval = window.setInterval(() => {
+      void loadContent();
+    }, 30000);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, []);
+
+  // Load student profile.
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadProfile = async () => {
+      if (!studentId) {
+        setStudentProfile(null);
+        setNameDraft("");
+        setProfileLoading(false);
+        return;
+      }
+
+      setProfileLoading(true);
+
+      try {
+        const profile = await getStudentProfile(studentId);
+
+        if (!cancelled) {
+          setStudentProfile(profile);
+          setNameDraft(profile.fullName || "");
+        }
+      } catch (error) {
+        console.error("PROFILE ERROR:", error);
+      } finally {
+        if (!cancelled) setProfileLoading(false);
+      }
+    };
+
+    void loadProfile();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [studentId]);
+
+  // Refresh points from backend.
+  const loadPoints = async () => {
     if (!studentId) {
-      setStudentProfile(null);
+      setPoints(0);
+      setPointsLoading(false);
       return;
     }
 
-    setProfileLoading(true);
-    setProfileError("");
-
     try {
-      const profile = await getStudentProfile(studentId);
-
-      if (cancelled) return;
-
-      setStudentProfile(profile);
-      setNameDraft(profile.fullName || "");
-    } catch (error) {
-      if (cancelled) return;
-
-      setProfileError(
-        error instanceof Error
-          ? error.message
-          : "Unable to load student profile."
+      const response = await fetch(
+        `${API_URL}/api/student-verification/${studentId}/wallet`
       );
-    } finally {
-      if (!cancelled) {
-        setProfileLoading(false);
+
+      const result = await response.json();
+
+      console.log("WALLET API RESPONSE:", result);
+
+      if (!response.ok || result.success === false) {
+        throw new Error(
+          result.message || "Unable to load reward points."
+        );
       }
+
+      const data = result.data ?? result;
+      const wallet = data.wallet ?? data;
+
+      setPoints(
+        Number(
+          wallet.rewardPoints ??
+          wallet.reward_points ??
+          data.rewardPoints ??
+          data.reward_points ??
+          0
+        )
+      );
+    } catch (error) {
+      console.error("POINTS ERROR:", error);
+    } finally {
+      setPointsLoading(false);
     }
   };
 
-  void loadProfile();
+  // Load order history.
+  const loadOrders = async () => {
+    if (!studentId) {
+      setOrders([]);
+      setOrdersLoading(false);
+      return;
+    }
 
-  return () => {
-    cancelled = true;
+    setOrdersLoading(true);
+
+    try {
+      const response = await fetch(
+        `${API_URL}/api/student-orders/${studentId}`
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || result.success === false) {
+        throw new Error(result.message || "Unable to load order history.");
+      }
+
+      const data = result.data ?? [];
+      setOrders(Array.isArray(data) ? data : []);
+    } catch (error) {
+      console.error("ORDER HISTORY ERROR:", error);
+    } finally {
+      setOrdersLoading(false);
+    }
   };
-}, [studentId]);
 
-// Display the student's first name in dashboard greetings.
-const displayName =
-  studentProfile?.fullName?.trim() || "Student";
+  // Initial load and automatic refresh.
+  useEffect(() => {
+    void loadPoints();
+    void loadOrders();
 
-const firstName =
-  displayName === "Student"
-    ? "Student"
-    : displayName.split(/\s+/)[0];
+    const interval = window.setInterval(() => {
+      void loadPoints();
+      void loadOrders();
+    }, 10000);
 
-    const saveStudentProfile = async () => {
-  if (!studentId) {
-    setProfileError("Guest accounts cannot edit student profiles.");
-    return;
-  }
+    return () => window.clearInterval(interval);
+  }, [studentId]);
 
-  const normalizedName = nameDraft.trim().replace(/\s+/g, " ");
+  const displayName =
+    studentProfile?.fullName?.trim() || "Student";
 
-  if (normalizedName.length < 2) {
-    setProfileError("Please enter your complete name.");
-    return;
-  }
+  const firstName =
+    displayName === "Student"
+      ? "Student"
+      : displayName.split(/\s+/)[0];
 
-  if (normalizedName.length > 100) {
-    setProfileError("Your name cannot exceed 100 characters.");
-    return;
-  }
+  const availableCategories = useMemo(() => {
+    const unique = [
+      ...new Set(menuItems.map((item) => item.category).filter(Boolean)),
+    ];
 
-  setProfileSaving(true);
-  setProfileError("");
+    return [
+      { name: "All", icon: LayoutGrid },
+      ...unique.map((name) => {
+        const normalized = name.toLowerCase();
 
-  try {
-    const updatedProfile = await updateStudentName(
-      studentId,
-      normalizedName
-    );
+        const Icon = normalized.includes("drink")
+          ? CupSoda
+          : normalized.includes("dessert")
+          ? CakeSlice
+          : normalized.includes("snack")
+          ? Pizza
+          : normalized.includes("burger")
+          ? Utensils
+          : normalized.includes("soup") || normalized.includes("noodle")
+          ? Soup
+          : Drumstick;
 
-    setStudentProfile(updatedProfile);
-    setNameDraft(updatedProfile.fullName);
-    setIsEditingProfile(false);
+        return { name, icon: Icon };
+      }),
+    ];
+  }, [menuItems]);
 
-    setNotice("Your name was updated successfully!");
-  } catch (error) {
-    setProfileError(
-      error instanceof Error
-        ? error.message
-        : "Unable to update your name."
-    );
-  } finally {
-    setProfileSaving(false);
-  }
-};
+  const popularTodayItems = useMemo(
+    () => menuItems.filter((item) => item.isPopularToday).slice(0, 3),
+    [menuItems]
+  );
 
+  const filteredItems = useMemo(
+    () =>
+      menuItems.filter((item) => {
+        const matchesSearch = item.name
+          .toLowerCase()
+          .includes(search.toLowerCase());
 
-  const filteredItems = useMemo(() => {
-    return menuItems.filter((item) => {
-      const matchesSearch = item.name
-        .toLowerCase()
-        .includes(search.toLowerCase());
+        const matchesCategory =
+          activeCategory === "All" || item.category === activeCategory;
 
-      const matchesCategory =
-        activeCategory === "All" ||
-        item.category === activeCategory;
-
-      return matchesSearch && matchesCategory;
-    });
-  }, [search, activeCategory]);
+        return matchesSearch && matchesCategory;
+      }),
+    [menuItems, search, activeCategory]
+  );
 
   const cartItems = menuItems.filter(
     (item) => (cart[item.id] || 0) > 0
@@ -374,7 +689,8 @@ const firstName =
       ...current,
       [id]: (current[id] || 0) + 1,
     }));
-    setNotice("Item added to your order.");
+
+    showNotice("Item added to your order.");
   };
 
   const changeQuantity = (id: number, amount: number) => {
@@ -383,7 +699,6 @@ const firstName =
       next[id] = Math.max(0, (next[id] || 0) + amount);
 
       if (next[id] === 0) delete next[id];
-
       return next;
     });
   };
@@ -396,67 +711,122 @@ const firstName =
     });
   };
 
-  const placeOrder = () => {
+  // Submit order. Backend should create a pending order.
+  const placeOrder = async () => {
     if (cartCount === 0) {
-      setNotice("Your order is empty.");
+      showNotice("Your order is empty.");
       return;
     }
 
-    if (cartTotal > balance) {
-      setNotice("Insufficient account balance.");
+    if (!/^\d{7}$/.test(studentId)) {
+      showNotice("A valid 7-digit Student ID is required.");
       return;
     }
 
-    setBalance((prev) => prev - cartTotal);
-    setPoints((prev) => prev + Math.floor(cartTotal / 10));
-    setCart({});
-    setModal(null);
-    setActiveTab("Home");
-    setNotice("Your order has been placed successfully!");
-  };
+    if (checkoutLoading) return;
 
-  const reorder = (name: string) => {
-    const item = menuItems.find(
-      (product) => product.name === name
-    );
+    setCheckoutLoading(true);
 
-    if (item) {
-      addItem(item.id);
-      setActiveTab("Menu");
-    } else {
-      setNotice(`${name} is currently unavailable.`);
+    try {
+      const response = await fetch(`${API_URL}/api/student-orders`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          studentId,
+          items: cartItems.map((item) => ({
+            menuItemId: item.id,
+            quantity: cart[item.id],
+          })),
+        }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok || result.success === false) {
+        throw new Error(result.message || "Unable to submit your order.");
+      }
+
+      setCart({});
+      setModal(null);
+      setActiveTab("History");
+
+      await loadOrders();
+
+      showNotice(
+        "Order submitted successfully! Status: Pending. Please proceed to the cashier."
+      );
+    } catch (error) {
+      console.error("CHECKOUT ERROR:", error);
+
+      showNotice(
+        error instanceof Error
+          ? error.message
+          : "Something went wrong while submitting your order."
+      );
+    } finally {
+      setCheckoutLoading(false);
     }
   };
 
   const openTab = (name: TabType) => {
     setActiveTab(name);
     setModal(null);
+    setNotificationOpen(false);
+
+    if (name === "History") void loadOrders();
+    if (name === "Rewards") void loadPoints();
   };
 
-  const redeemReward = (reward: Reward) => {
-    if (redeemedRewards.includes(reward.id)) {
-      setNotice("You have already redeemed this reward.");
+  // Save student name through the backend service.
+  const saveStudentName = async () => {
+    const fullName = nameDraft.trim();
+
+    if (fullName.length < 2 || fullName.length > 100) {
+      showNotice("Name must be between 2 and 100 characters.");
       return;
     }
 
-    if (points < reward.points) {
-      setNotice("You do not have enough reward points.");
-      return;
-    }
+    if (savingName) return;
 
-    setPoints((current) => current - reward.points);
-    setRedeemedRewards((current) => [...current, reward.id]);
-    setNotice(`${reward.name} redeemed successfully!`);
+    setSavingName(true);
+
+    try {
+      const updatedProfile = await updateStudentName(studentId, fullName);
+
+      if (!updatedProfile?.fullName) {
+        throw new Error("The server did not return the updated student name.");
+      }
+
+      setStudentProfile(updatedProfile);
+      setNameDraft(updatedProfile.fullName);
+      setEditingName(false);
+      setModal(null);
+
+      showNotice("Your name has been updated successfully.");
+    } catch (error) {
+      console.error("UPDATE NAME ERROR:", error);
+
+      showNotice(
+        error instanceof Error
+          ? error.message
+          : "Unable to update your name. Please try again."
+      );
+    } finally {
+      setSavingName(false);
+    }
   };
 
-  const navItems: {
-    name: TabType;
-    icon: typeof Home;
-  }[] = [
+  const confirmLogout = () => {
+    setShowLogoutConfirm(false);
+    onLogout();
+  };
+
+  const navItems: { name: TabType; icon: typeof Home }[] = [
     { name: "Home", icon: Home },
     { name: "Menu", icon: LayoutGrid },
     { name: "Checkout", icon: ShoppingCart },
     { name: "Rewards", icon: Star },
+    { name: "History", icon: History },
   ];
 
   return (
@@ -464,41 +834,21 @@ const firstName =
       <div className="mx-auto grid min-h-[calc(100vh-3rem)] max-w-[1640px] gap-4 rounded-[20px] bg-[#F9F5EF] p-4 sm:p-6 lg:grid-cols-[245px_minmax(0,1fr)] xl:grid-cols-[260px_minmax(0,1fr)_300px]">
 
         {/* SIDEBAR */}
-
         <aside className="flex flex-col rounded-[20px] bg-white/55 p-4 sm:p-5">
           <div className="flex items-center justify-center">
             <div className="flex h-[70px] w-[70px] items-center justify-center rounded-[18px] bg-[#F6CC5E] text-2xl font-bold">
-              MR
+              {getStudentInitials(displayName)}
             </div>
           </div>
 
           <div className="mt-3 text-center">
-  <h2 className="text-sm font-semibold">
-    {profileLoading
-      ? "Loading profile..."
-      : displayName}
-  </h2>
-
-  <p className="mt-1 break-all text-[10px] opacity-50">
-    {studentId || "Guest Student"}
-  </p>
-
-  {studentId && (
-    <button
-      type="button"
-      onClick={() => {
-        setNameDraft(studentProfile?.fullName || "");
-        setProfileError("");
-        setIsEditingProfile(true);
-        setModal("profile");
-      }}
-      className="mt-3 inline-flex items-center gap-2 rounded-full bg-[#EFE3CC] px-3 py-2 text-xs font-semibold transition hover:bg-[#DCC9A4]"
-    >
-      <Pencil size={13} />
-      Edit Profile
-    </button>
-  )}
-</div>
+            <h2 className="text-sm font-semibold">
+              {profileLoading ? "Loading profile..." : displayName}
+            </h2>
+            <p className="mt-1 break-all text-[10px] opacity-50">
+              Student ID: {studentId || "Guest"}
+            </p>
+          </div>
 
           <nav className="mt-8 space-y-3">
             {navItems.map(({ name, icon: Icon }) => (
@@ -511,16 +861,9 @@ const firstName =
                     : "hover:bg-[#EFE3CC]"
                 }`}
               >
-                <span
-                  className={`flex h-9 w-9 items-center justify-center rounded-xl ${
-                    activeTab === name
-                      ? "bg-white/20"
-                      : "bg-white/80"
-                  }`}
-                >
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/80 text-[#2D2A26]">
                   <Icon size={19} />
                 </span>
-
                 <span className="text-sm">{name}</span>
 
                 {name === "Checkout" && cartCount > 0 && (
@@ -532,115 +875,207 @@ const firstName =
             ))}
           </nav>
 
-          <div className="relative mt-10 overflow-hidden rounded-[18px] bg-[#A5C99C] p-4">
-            <Star size={25} />
-            <h3 className="mt-4 text-sm font-bold">Earn Points</h3>
-            <p className="mt-2 text-xs">
-              Every order adds reward points.
-            </p>
-            <p className="mt-3 text-xl font-bold">{points} pts.</p>
-            <Star
-              size={65}
-              className="absolute -bottom-4 -right-3 rotate-12 text-white/30"
-            />
-          </div>
+          
 
+          {/* LOGOUT BUTTON */}
           <button
-            onClick={onLogout}
-            className="mt-auto pt-8 text-sm font-medium text-[#C73E1D] hover:underline"
+            type="button"
+            onClick={() => setShowLogoutConfirm(true)}
+            className="mt-auto flex w-full items-center gap-3 rounded-[15px] border border-[#C73E1D]/20 bg-[#FFF3EF] px-4 py-3 text-left text-sm font-semibold text-[#C73E1D] transition hover:bg-[#FFE2D9]"
           >
-            Switch account / Logout
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white">
+              <LogOut size={18} />
+            </span>
+
+            <span className="flex-1">
+              <span className="block">Switch Account / Log Out</span>
+              <span className="mt-1 block text-[10px] font-normal opacity-55">
+                
+              </span>
+            </span>
+
+            <ChevronRight size={18} />
           </button>
         </aside>
 
         {/* MAIN CONTENT */}
-
         <section className="min-w-0 rounded-[20px] bg-white/55 p-4 sm:p-6">
+          {/* TOP BAR */}
+          <div className="mb-6 flex items-center justify-end gap-3">
+            <button
+              onClick={() => setNotificationOpen((current) => !current)}
+              className="relative flex h-11 w-11 items-center justify-center rounded-xl bg-[#2D2A26] text-white"
+              aria-label="Open notifications"
+            >
+              <Bell size={20} />
+              {unreadCount > 0 && (
+                <span className="absolute -right-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#C73E1D] px-1 text-[10px] font-bold text-white">
+                  {unreadCount > 9 ? "9+" : unreadCount}
+                </span>
+              )}
+            </button>
 
-          {/* HOME PAGE */}
+            <button
+              onClick={() => {
+                setNameDraft(displayName === "Student" ? "" : displayName);
+                setEditingName(false);
+                setModal("profile");
+              }}
+              className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#EFE3CC]"
+              aria-label="Student profile"
+            >
+              <UserRound size={20} />
+            </button>
+          </div>
 
-          {activeTab === "Home" && (
-            <div>
-              <header className="flex flex-wrap items-center justify-between gap-3">
+          {/* NOTIFICATION PANEL */}
+          {notificationOpen && (
+            <section className="mb-6 rounded-[18px] border border-[#2D2A26]/10 bg-white p-4 shadow-sm">
+              <div className="flex items-center justify-between gap-3">
                 <div>
-                  <p className="text-xs opacity-60">Home</p>
-                  <h1 className="mt-2 text-2xl font-bold">
-                    Welcome back, {firstName}!
-                  </h1>
-                  <p className="mt-1 text-sm opacity-70">
-                    What would you like to eat today?
+                  <h2 className="font-bold">Notifications</h2>
+                  <p className="text-xs opacity-60">
+                    {unreadCount} unread notification(s)
                   </p>
                 </div>
 
-                <div className="flex gap-2">
+                <div className="flex items-center gap-3">
                   <button
-                    onClick={() => setModal("balance")}
-                    className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#DCC9A4]"
+                    onClick={markAllNotificationsRead}
+                    disabled={unreadCount === 0}
+                    className="text-xs font-semibold text-[#C73E1D] disabled:opacity-40"
                   >
-                    <Search size={19} />
+                    Mark all read
                   </button>
+
                   <button
-                    onClick={() => setModal("cart")}
-                    className="relative flex h-11 w-11 items-center justify-center rounded-xl bg-[#2D2A26] text-white"
+                    onClick={() => setNotificationOpen(false)}
+                    aria-label="Close notifications"
                   >
-                    <ShoppingCart size={19} />
-                    {cartCount > 0 && (
-                      <span className="absolute -right-2 -top-2 rounded-full bg-[#C73E1D] px-2 py-1 text-[10px] font-bold text-white">
-                        {cartCount}
-                      </span>
-                    )}
+                    <X size={19} />
                   </button>
                 </div>
+              </div>
+
+              {notificationsLoading ? (
+                <p className="py-6 text-center text-sm opacity-60">
+                  Loading notifications...
+                </p>
+              ) : notifications.length === 0 ? (
+                <p className="py-6 text-center text-sm opacity-60">
+                  No notifications yet.
+                </p>
+              ) : (
+                <div className="mt-4 max-h-[350px] space-y-3 overflow-y-auto">
+                  {notifications.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => markNotificationRead(item.id)}
+                      className={`block w-full rounded-xl p-3 text-left transition ${
+                        item.is_read
+                          ? "bg-[#F0E8DC]/60"
+                          : "bg-[#FFD5C6] hover:bg-[#FBC5B2]"
+                      }`}
+                    >
+                      <div className="flex items-start gap-2">
+                        <Bell size={17} className="mt-1 shrink-0" />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <h3 className="text-sm font-semibold">
+                              {item.title}
+                            </h3>
+                            {!item.is_read && (
+                              <span className="shrink-0 rounded-full bg-[#C73E1D] px-2 py-1 text-[9px] font-bold text-white">
+                                NEW
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-1 text-xs leading-5">
+                            {item.message}
+                          </p>
+                          <p className="mt-2 text-[10px] opacity-50">
+                            {item.is_read ? "Read" : "Tap to mark as read"}
+                          </p>
+                        </div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <p className="mt-3 text-[10px] opacity-50">
+                Your read status is saved in this browser.
+              </p>
+            </section>
+          )}
+
+          {/* HOME */}
+          {activeTab === "Home" && (
+            <div>
+              <header>
+                <p className="text-xs opacity-60">Home</p>
+                <h1 className="mt-2 text-2xl font-bold">
+                  {dashboardContent.welcome_title.replace(
+                    /welcome back!?/i,
+                    `Welcome back, ${firstName}!`
+                  )}
+                </h1>
+                <p className="mt-1 text-sm opacity-70">
+                  {dashboardContent.welcome_message}
+                </p>
               </header>
 
               <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-[22px] bg-[#EFE3CC] p-5">
                 <div>
                   <h2 className="text-xl font-bold">
-                    Hungry? Start your order
+                    {dashboardContent.promo_title}
                   </h2>
                   <p className="mt-1 text-sm opacity-60">
-                    Find something delicious today.
+                    {dashboardContent.promo_message}
                   </p>
                   <button
-                    onClick={() => setActiveTab("Menu")}
-                    className="mt-3 rounded-xl bg-[#C73E1D] px-5 py-2 text-sm font-semibold text-white hover:bg-[#AD3519]"
+                    onClick={() => openTab("Menu")}
+                    className="mt-3 rounded-xl bg-[#C73E1D] px-5 py-2 text-sm font-semibold text-white"
                   >
                     Browse Menu
                   </button>
                 </div>
 
                 <div className="flex gap-2">
-                  {[Soup, Utensils, CakeSlice, CupSoda].map(
-                    (Icon, index) => (
-                      <span
-                        key={index}
-                        className="flex h-12 w-12 items-center justify-center rounded-full bg-white"
-                      >
-                        <Icon size={23} />
-                      </span>
-                    )
-                  )}
+                  {[Soup, Utensils, CakeSlice, CupSoda].map((Icon, index) => (
+                    <span
+                      key={index}
+                      className="flex h-12 w-12 items-center justify-center rounded-full bg-white"
+                    >
+                      <Icon size={23} />
+                    </span>
+                  ))}
                 </div>
               </div>
 
+
               <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                <button
-                  onClick={() => setModal("balance")}
-                  className="rounded-[17px] bg-[#D3E5CC] p-4 text-left"
-                >
-                  <p className="text-xs">Account Balance</p>
+                <div className="rounded-[17px] bg-[#D3E5CC] p-4">
+                  <p className="text-xs">Current Reward Points</p>
                   <p className="mt-2 text-2xl font-bold">
-                    ₱{balance.toFixed(2)}
+                    {pointsLoading ? "..." : points} pts
                   </p>
-                </button>
+                  <p className="mt-1 text-xs opacity-70">
+                    Updated after cashier confirmation.
+                  </p>
+                </div>
 
                 <button
-                  onClick={() => setActiveTab("Rewards")}
+                  onClick={() => openTab("History")}
                   className="rounded-[17px] bg-[#FFD5C6] p-4 text-left"
                 >
-                  <p className="text-xs">Reward points</p>
+                  <p className="text-xs">My Orders</p>
                   <p className="mt-2 text-2xl font-bold">
-                    {points} pts.
+                    {orders.length}
+                  </p>
+                  <p className="mt-1 text-xs opacity-70">
+                    View your order history
                   </p>
                 </button>
               </div>
@@ -649,7 +1084,7 @@ const firstName =
                 <div className="mb-4 flex items-center justify-between">
                   <h2 className="text-lg font-bold">Popular today</h2>
                   <button
-                    onClick={() => setActiveTab("Menu")}
+                    onClick={() => openTab("Menu")}
                     className="text-xs font-medium hover:text-[#C73E1D]"
                   >
                     View all
@@ -657,61 +1092,52 @@ const firstName =
                 </div>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                  {menuItems.slice(0, 3).map((item) => (
+                  {popularTodayItems.map((item) => (
                     <article
                       key={item.id}
                       className="rounded-[18px] bg-[#F0E8DC]/70 p-3"
                     >
                       <FoodImage
                         item={item}
-                        className="h-24 w-full rounded-[15px]"
+                        className="h-[150px] w-full rounded-[18px]"
+                        onImageClick={(url, name) =>
+                          setSelectedImage({ url, name })
+                        }
                       />
-                      <h3 className="mt-3 text-sm font-semibold">
-                        {item.name}
-                      </h3>
+                      <div className="mt-3">
+                        <h3 className="font-semibold">{item.name}</h3>
+                        <p className="mt-2 min-h-[40px] text-xs leading-5 opacity-65">
+                          {item.description}
+                        </p>
+                      </div>
                       <div className="mt-2 flex items-center justify-between">
                         <span className="text-sm font-bold">
-                          ₱{item.price}
+                          ₱{item.price.toFixed(2)}
                         </span>
-                        <button
-                          onClick={() => addItem(item.id)}
-                          aria-label={`Add ${item.name}`}
-                        >
+                        <button onClick={() => addItem(item.id)}>
                           <PlusCircle size={25} />
                         </button>
                       </div>
                     </article>
                   ))}
+
+                  {popularTodayItems.length === 0 && (
+                    <p className="col-span-full rounded-xl bg-[#F0E8DC]/70 p-5 text-center text-sm opacity-60">
+                      No popular items selected yet.
+                    </p>
+                  )}
                 </div>
               </div>
             </div>
           )}
 
-          {/* MENU PAGE */}
-
+          {/* MENU */}
           {activeTab === "Menu" && (
             <div>
-              <header className="flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <p className="text-sm opacity-60"> Welcome back, {firstName}!</p>
-                  <h1 className="mt-1 text-3xl font-bold">Menu</h1>
-                  <p className="mt-1 text-sm opacity-70">
-                    Choose your items
-                  </p>
-                </div>
-
-                <button
-                  onClick={() => setModal("cart")}
-                  className="relative flex h-12 w-12 items-center justify-center rounded-xl bg-[#2D2A26] text-white"
-                >
-                  <ShoppingBag size={22} />
-                  {cartCount > 0 && (
-                    <span className="absolute -right-2 -top-2 rounded-full bg-[#C73E1D] px-2 py-1 text-xs font-bold">
-                      {cartCount}
-                    </span>
-                  )}
-                </button>
-              </header>
+              <h1 className="text-3xl font-bold">Menu</h1>
+              <p className="mt-1 text-sm opacity-70">
+                Choose your favorite food and drinks.
+              </p>
 
               <label className="mt-6 flex items-center gap-3 rounded-2xl border border-[#2D2A26]/10 bg-white px-4 py-3">
                 <Search size={20} className="opacity-60" />
@@ -729,11 +1155,11 @@ const firstName =
               </label>
 
               <div className="mt-6 grid grid-cols-3 gap-3 sm:grid-cols-6">
-                {categories.map(({ name, icon: Icon }) => (
+                {availableCategories.map(({ name, icon: Icon }) => (
                   <button
                     key={name}
                     onClick={() => setActiveCategory(name)}
-                    className={`flex min-h-[95px] flex-col items-center justify-center gap-2 rounded-[18px] p-3 transition ${
+                    className={`flex min-h-[95px] flex-col items-center justify-center gap-2 rounded-[18px] p-3 ${
                       activeCategory === name
                         ? "bg-white shadow-md"
                         : "bg-[#EFEADE] hover:bg-[#E5DCCB]"
@@ -745,12 +1171,22 @@ const firstName =
                 ))}
               </div>
 
+              {contentLoading && (
+                <p className="mt-5 text-center text-sm opacity-60">
+                  Loading menu...
+                </p>
+              )}
+
+              {contentError && (
+                <p className="mt-5 rounded-xl bg-red-50 p-3 text-sm text-red-700">
+                  {contentError}
+                </p>
+              )}
+
               <div className="mt-7">
                 <div className="mb-4 flex items-center justify-between">
                   <h2 className="text-xl font-bold">
-                    {activeCategory === "All"
-                      ? "All Items"
-                      : activeCategory}
+                    {activeCategory === "All" ? "All Items" : activeCategory}
                   </h2>
                   <span className="text-xs opacity-60">
                     {filteredItems.length} items available
@@ -761,31 +1197,31 @@ const firstName =
                   {filteredItems.map((item) => (
                     <article
                       key={item.id}
-                      className="overflow-hidden rounded-[22px] bg-[#F0E8DC]/70 p-3 transition hover:-translate-y-1 hover:shadow-md"
+                      className="overflow-hidden rounded-[22px] bg-[#F0E8DC]/70 p-3"
                     >
-                      <div className="relative">
-                        <FoodImage
-                          item={item}
-                          className="h-[150px] w-full rounded-[18px]"
-                        />
-                        <span className="absolute left-3 top-3 rounded-full bg-white/90 px-3 py-1 text-xs">
-                          {item.category}
-                        </span>
-                      </div>
+                      <FoodImage
+                        item={item}
+                        className="h-[150px] w-full rounded-[18px]"
+                        onImageClick={(url, name) =>
+                          setSelectedImage({ url, name })
+                        }
+                      />
 
                       <div className="px-1 pb-1 pt-3">
-                        <h3 className="min-h-10 font-semibold">
+                        <span className="text-xs opacity-60">
+                          {item.category}
+                        </span>
+                        <h3 className="mt-2 text-sm font-semibold">
                           {item.name}
                         </h3>
+                        <p className="mt-1 min-h-[36px] text-xs leading-5 opacity-65">
+                          {item.description}
+                        </p>
                         <div className="mt-3 flex items-center justify-between">
                           <span className="text-xl font-bold">
-                            ₱{item.price}
+                            ₱{item.price.toFixed(2)}
                           </span>
-                          <button
-                            onClick={() => addItem(item.id)}
-                            aria-label={`Add ${item.name} to cart`}
-                            className="hover:scale-110 hover:text-[#C73E1D]"
-                          >
+                          <button onClick={() => addItem(item.id)}>
                             <PlusCircle size={30} />
                           </button>
                         </div>
@@ -799,9 +1235,6 @@ const firstName =
                       <p className="mt-3 font-semibold">
                         No menu items found.
                       </p>
-                      <p className="mt-1 text-sm opacity-60">
-                        Try another search or category.
-                      </p>
                     </div>
                   )}
                 </div>
@@ -809,31 +1242,29 @@ const firstName =
             </div>
           )}
 
-          {/* CHECKOUT PAGE */}
-
+          {/* CHECKOUT */}
           {activeTab === "Checkout" && (
             <div>
-              <header>
-                <h1 className="text-3xl font-bold">Checkout</h1>
-                <p className="mt-1 text-sm opacity-70">
-                  Review your order and choose a payment method
-                </p>
-              </header>
+              <h1 className="text-3xl font-bold">Checkout</h1>
+              <p className="mt-1 text-sm opacity-70">
+                Review your order before submitting.
+              </p>
 
               <div className="mt-7 rounded-[25px] bg-[#EFEADE] p-5 sm:p-7">
-                <h2 className="mb-5 text-xl font-semibold">
-                  Order Details
-                </h2>
+                <h2 className="mb-5 text-xl font-semibold">Order Details</h2>
 
                 <div className="space-y-5">
                   {cartItems.map((item) => (
                     <div
                       key={item.id}
-                      className="flex flex-wrap items-center gap-4 border-b border-[#2D2A26]/10 pb-4 last:border-0"
+                      className="flex flex-wrap items-center gap-4 border-b border-[#2D2A26]/10 pb-4"
                     >
                       <FoodImage
                         item={item}
                         className="h-16 w-16 shrink-0 rounded-[15px]"
+                        onImageClick={(url, name) =>
+                          setSelectedImage({ url, name })
+                        }
                       />
 
                       <div className="min-w-0 flex-1">
@@ -847,7 +1278,6 @@ const firstName =
                         <button
                           onClick={() => changeQuantity(item.id, -1)}
                           className="rounded-lg bg-white p-2"
-                          aria-label="Decrease quantity"
                         >
                           <Minus size={15} />
                         </button>
@@ -857,14 +1287,12 @@ const firstName =
                         <button
                           onClick={() => changeQuantity(item.id, 1)}
                           className="rounded-lg bg-white p-2"
-                          aria-label="Increase quantity"
                         >
                           <Plus size={15} />
                         </button>
                         <button
                           onClick={() => removeItem(item.id)}
                           className="ml-1 text-[#C73E1D]"
-                          aria-label="Remove item"
                         >
                           <Trash2 size={17} />
                         </button>
@@ -878,15 +1306,10 @@ const firstName =
 
                   {cartCount === 0 && (
                     <div className="py-12 text-center">
-                      <ShoppingBag
-                        size={40}
-                        className="mx-auto opacity-40"
-                      />
-                      <p className="mt-3 font-semibold">
-                        Your order is empty
-                      </p>
+                      <ShoppingBag size={40} className="mx-auto opacity-40" />
+                      <p className="mt-3 font-semibold">Your order is empty</p>
                       <button
-                        onClick={() => setActiveTab("Menu")}
+                        onClick={() => openTab("Menu")}
                         className="mt-4 rounded-xl bg-[#C73E1D] px-5 py-3 text-sm font-semibold text-white"
                       >
                         Back to Menu
@@ -896,252 +1319,267 @@ const firstName =
                 </div>
               </div>
 
-              <h2 className="mt-7 text-2xl font-semibold">
-                Payment Method
-              </h2>
-
-              <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                <div className="rounded-[22px] bg-[#A5C99C] p-5">
-                  <Wallet size={28} />
-                  <h3 className="mt-3 text-lg font-semibold">
-                    Pay with balance
-                  </h3>
-                  <p className="mt-3 text-sm">
-                    Available: ₱{balance.toFixed(2)}
-                  </p>
+              <div className="mt-7 rounded-[22px] bg-[#D3E5CC] p-5">
+                <div className="flex items-center gap-3">
+                  <Receipt size={30} />
+                  <div>
+                    <h2 className="text-lg font-bold">Pay at the Cashier</h2>
+                    <p className="mt-1 text-sm opacity-70">
+                      Your order will remain pending until the cashier confirms it.
+                    </p>
+                  </div>
                 </div>
 
-                <div className="rounded-[22px] bg-[#EFEADE] p-5">
-                  <Star size={28} />
-                  <h3 className="mt-3 text-lg font-semibold">
-                    Use reward points
-                  </h3>
-                  <p className="mt-3 text-sm">
-                    Available: {points} pts
-                  </p>
+                <ol className="mt-4 list-inside list-decimal space-y-2 text-sm">
+                  <li>Submit your order.</li>
+                  <li>Proceed to the cashier.</li>
+                  <li>Pay the total amount.</li>
+                  <li>Wait for cashier confirmation.</li>
+                  <li>Your reward points will be added after confirmation.</li>
+                </ol>
+              </div>
+
+              <div className="mt-6 rounded-[20px] bg-[#EFEADE] p-5">
+                <div className="flex items-center justify-between">
+                  <span className="text-lg font-semibold">TOTAL TO PAY</span>
+                  <span className="text-2xl font-bold">
+                    ₱{cartTotal.toFixed(2)}
+                  </span>
                 </div>
               </div>
 
-              <p className="mt-4 text-xs opacity-60">
-                Orders are currently paid using your account balance.
-                Reward-point payment is not configured yet.
-              </p>
-
               <button
-                onClick={placeOrder}
-                disabled={cartCount === 0}
-                className="mt-6 flex w-full items-center justify-center gap-2 rounded-[18px] bg-[#C73E1D] px-5 py-4 text-lg font-semibold text-white transition hover:bg-[#AD3519] disabled:cursor-not-allowed disabled:opacity-40"
+                onClick={() => void placeOrder()}
+                disabled={cartCount === 0 || checkoutLoading}
+                className="mt-6 flex w-full items-center justify-center gap-2 rounded-[18px] bg-[#C73E1D] px-5 py-4 text-lg font-semibold text-white disabled:opacity-40"
               >
-                Confirm Order
-                <CheckCircle2 size={21} />
+                {checkoutLoading ? (
+                  <>
+                    <Loader2 size={21} className="animate-spin" />
+                    Submitting Order...
+                  </>
+                ) : (
+                  <>
+                    Submit Order
+                    <CheckCircle2 size={21} />
+                  </>
+                )}
               </button>
 
               <button
-                onClick={() => setActiveTab("Menu")}
-                className="mt-3 w-full rounded-[18px] bg-[#EFEADE] px-5 py-4 font-semibold transition hover:bg-[#E5DCCB]"
+                onClick={() => openTab("Menu")}
+                className="mt-3 w-full rounded-[18px] bg-[#EFEADE] px-5 py-4 font-semibold"
               >
                 Back to Menu
               </button>
             </div>
           )}
 
-          {/* REWARDS PAGE */}
-
+          {/* REWARDS */}
           {activeTab === "Rewards" && (
             <div>
-              <header>
-                <h1 className="text-2xl font-bold sm:text-3xl">
-                  Balance &amp; Rewards
-                </h1>
-                <p className="mt-1 text-xs opacity-60">
-                  Check your account and redeem points
+              <h1 className="text-3xl font-bold">Rewards</h1>
+              <p className="mt-1 text-sm opacity-60">
+                Earn points from purchases confirmed by the cashier.
+              </p>
+
+              <div className="mt-7 rounded-[18px] bg-[#FFD5C6] p-5">
+                <p className="text-xs">Your reward points</p>
+                <p className="mt-2 text-3xl font-bold">
+                  {pointsLoading ? "Loading..." : `${points} pts`}
                 </p>
-              </header>
-
-              {/* BALANCE AND REWARD SUMMARY */}
-
-              <div className="mt-7 grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div className="flex min-h-[105px] flex-col justify-between rounded-[18px] bg-[#D3E5CC] p-4">
-                  <p className="text-xs">Account Balance</p>
-                  <p className="text-xl font-bold">
-                    ₱{balance.toFixed(2)}
-                  </p>
-                </div>
-
-                <div className="flex min-h-[105px] flex-col justify-between rounded-[18px] bg-[#FFD5C6] p-4">
-                  <p className="text-xs">Reward points</p>
-                  <p className="text-xl font-bold">{points} pts</p>
-                </div>
-
-                <div className="flex min-h-[105px] flex-col justify-between rounded-[18px] bg-[#F9DA8A] p-4">
-                  <p className="text-xs">Reward member</p>
-                  <p className="text-xl font-bold">{displayName}</p>
-                </div>
+                <button
+                  onClick={() => void loadPoints()}
+                  className="mt-3 flex items-center gap-2 text-xs font-semibold"
+                >
+                  <RefreshCw size={14} />
+                  Refresh points
+                </button>
               </div>
 
-              {/* REDEEM REWARDS */}
-
               <div className="mt-7">
-                <h2 className="text-xl font-semibold">
-                  Redeem Rewards
-                </h2>
+                <h2 className="text-xl font-semibold">Available Rewards</h2>
 
                 <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                  {rewards.map((reward) => {
-                    const alreadyRedeemed =
-                      redeemedRewards.includes(reward.id);
-                    const canRedeem = points >= reward.points;
+                  {rewards.map((reward) => (
+                    <article
+                      key={reward.id}
+                      className={`rounded-[20px] ${reward.background} p-4`}
+                    >
+                      <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-white">
+                        <RewardIcon type={reward.icon} />
+                      </div>
+                      <h3 className="mt-3 text-center text-sm font-semibold">
+                        {reward.name}
+                      </h3>
+                      {reward.description && (
+                        <p className="mt-2 text-center text-xs opacity-70">
+                          {reward.description}
+                        </p>
+                      )}
+                      <div className="mt-4 text-center text-sm font-bold">
+                        {reward.points} pts
+                      </div>
+                    </article>
+                  ))}
 
-                    return (
-                      <article
-                        key={reward.id}
-                        className={`rounded-[20px] ${reward.background} p-4`}
-                      >
-                        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-white">
-                          <RewardIcon type={reward.icon} />
-                        </div>
-
-                        <h3 className="mt-3 text-center text-sm font-semibold">
-                          {reward.name}
-                        </h3>
-
-                        <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-xs font-medium">
-                            {reward.points} pts
-                          </span>
-
-                          <button
-                            onClick={() => redeemReward(reward)}
-                            disabled={!canRedeem || alreadyRedeemed}
-                            className="rounded-full bg-[#2D2A26] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-[#C73E1D] disabled:cursor-not-allowed disabled:bg-[#77736E] disabled:opacity-60"
-                          >
-                            {alreadyRedeemed
-                              ? "Redeemed"
-                              : "Redeem"}
-                          </button>
-                        </div>
-
-                        {!canRedeem && !alreadyRedeemed && (
-                          <p className="mt-2 text-center text-[10px] opacity-60">
-                            Not enough points
-                          </p>
-                        )}
-                      </article>
-                    );
-                  })}
+                  {rewards.length === 0 && (
+                    <p className="col-span-full rounded-xl bg-[#EFE3CC] p-5 text-center text-sm opacity-60">
+                      No rewards are currently available.
+                    </p>
+                  )}
                 </div>
               </div>
 
               <div className="mt-7 rounded-[18px] bg-[#EFEADE] p-4">
                 <div className="flex items-center gap-2">
                   <Gift size={19} />
-                  <p className="text-sm font-semibold">
-                    How to earn points
-                  </p>
+                  <p className="text-sm font-semibold">How to earn points</p>
                 </div>
                 <p className="mt-2 text-xs leading-5 opacity-70">
-                  Every order adds reward points to your account.
-                  In this demo, you earn 1 point for every ₱10 spent.
+                  Earn 1 reward point for every ₱10 spent. Points are added
+                  after the cashier confirms your payment.
                 </p>
+              </div>
+            </div>
+          )}
+
+          {/* ORDER HISTORY */}
+          {activeTab === "History" && (
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h1 className="text-3xl font-bold">Order History</h1>
+                  <p className="mt-1 text-sm opacity-70">
+                    Check the status of your orders.
+                  </p>
+                </div>
+
+                <button
+                  onClick={() => {
+                    void loadOrders();
+                    void loadPoints();
+                  }}
+                  className="flex items-center gap-2 rounded-xl bg-[#EFE3CC] px-4 py-2 text-sm font-semibold"
+                >
+                  <RefreshCw size={16} />
+                  Refresh
+                </button>
+              </div>
+
+              {ordersLoading && orders.length === 0 && (
+                <div className="py-12 text-center">
+                  <Loader2 className="mx-auto animate-spin" />
+                  <p className="mt-3 text-sm opacity-60">
+                    Loading your orders...
+                  </p>
+                </div>
+              )}
+
+              {!ordersLoading && orders.length === 0 && (
+                <div className="mt-7 rounded-[20px] bg-[#EFEADE] py-12 text-center">
+                  <History size={42} className="mx-auto opacity-40" />
+                  <h2 className="mt-3 font-semibold">No orders yet</h2>
+                  <p className="mt-1 text-sm opacity-60">
+                    Your submitted orders will appear here.
+                  </p>
+                  <button
+                    onClick={() => openTab("Menu")}
+                    className="mt-5 rounded-xl bg-[#C73E1D] px-5 py-3 text-sm font-semibold text-white"
+                  >
+                    Browse Menu
+                  </button>
+                </div>
+              )}
+
+              <div className="mt-6 space-y-4">
+                {orders.map((order) => {
+                  const status = getOrderStatus(order.status);
+                  const StatusIcon = status.icon;
+
+                  return (
+                    <article
+                      key={order.id}
+                      className="rounded-[20px] bg-[#EFEADE] p-5"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <p className="text-xs opacity-60">Order ID</p>
+                          <p className="mt-1 break-all text-sm font-bold">
+                            {order.id}
+                          </p>
+                          <p className="mt-2 text-xs opacity-60">
+                            {order.created_at
+                              ? new Date(order.created_at).toLocaleString()
+                              : "Date unavailable"}
+                          </p>
+                        </div>
+
+                        <span
+                          className={`flex items-center gap-1 rounded-full px-3 py-2 text-xs font-semibold ${status.className}`}
+                        >
+                          <StatusIcon size={14} />
+                          {status.label}
+                        </span>
+                      </div>
+
+                      {order.items && order.items.length > 0 && (
+                        <div className="mt-4 space-y-2 border-t border-[#2D2A26]/10 pt-4">
+                          {order.items.map((item, index) => (
+                            <div
+                              key={`${order.id}-${index}`}
+                              className="flex justify-between gap-3 text-sm"
+                            >
+                              <span>
+                                {item.quantity} × {item.item_name}
+                              </span>
+                              <span className="font-semibold">
+                                ₱{Number(
+                                  item.line_total ??
+                                  item.unit_price * item.quantity
+                                ).toFixed(2)}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="mt-4 flex items-center justify-between border-t border-[#2D2A26]/10 pt-4">
+                        <span className="text-sm font-semibold">Total</span>
+                        <span className="text-lg font-bold">
+                          ₱{Number(order.total_amount).toFixed(2)}
+                        </span>
+                      </div>
+
+                      {status.label === "Pending" && (
+                        <p className="mt-3 rounded-xl bg-yellow-100 p-3 text-xs text-yellow-800">
+                          Your order is waiting for cashier confirmation.
+                          Points have not been added yet.
+                        </p>
+                      )}
+
+                      {status.label === "Successful" && (
+                        <p className="mt-3 rounded-xl bg-green-100 p-3 text-xs text-green-800">
+                          Your order has been confirmed. Your eligible reward
+                          points should now be reflected in your account.
+                        </p>
+                      )}
+
+                      {status.label === "Cancelled" && (
+                        <p className="mt-3 rounded-xl bg-red-100 p-3 text-xs text-red-800">
+                          This order was cancelled.
+                        </p>
+                      )}
+                    </article>
+                  );
+                })}
               </div>
             </div>
           )}
         </section>
 
         {/* RIGHT PANEL */}
-
         <aside className="flex min-w-0 flex-col rounded-[20px] bg-white/55 p-4 sm:p-5">
-
-          {/* REWARDS RIGHT PANEL */}
-
-          {activeTab === "Rewards" && (
-            <>
-              <h2 className="text-xl font-bold">Recent Activity</h2>
-
-              <div className="mt-5 space-y-4">
-                {recentActivity.map((activity) => (
-                  <div
-                    key={activity.id}
-                    className="flex items-start justify-between gap-2 text-xs"
-                  >
-                    <span className="opacity-70">
-                      {activity.name}
-                    </span>
-                    <span className="shrink-0 text-right font-semibold">
-                      {activity.amount && (
-                        <span className="block">{activity.amount}</span>
-                      )}
-                      <span>{activity.points}</span>
-                    </span>
-                  </div>
-                ))}
-              </div>
-
-              <div className="mt-auto pt-8">
-                <button
-                  onClick={() => setActiveTab("Home")}
-                  className="w-full rounded-[15px] bg-[#C73E1D] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#AD3519]"
-                >
-                  Done
-                </button>
-              </div>
-            </>
-          )}
-
-          {/* CHECKOUT RIGHT PANEL */}
-
-          {activeTab === "Checkout" && (
-            <>
-              <h2 className="text-2xl font-semibold">Summary</h2>
-
-              <div className="mt-7 space-y-5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm opacity-70">Sub Total</span>
-                  <span className="font-semibold">
-                    ₱{cartTotal.toFixed(2)}
-                  </span>
-                </div>
-
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm opacity-70">Items</span>
-                  <span className="font-semibold">{cartCount}</span>
-                </div>
-
-                <div className="border-t border-dashed border-[#2D2A26]/40 pt-5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xl font-semibold">TOTAL</span>
-                    <span className="text-2xl font-bold">
-                      ₱{cartTotal.toFixed(2)}
-                    </span>
-                  </div>
-                </div>
-
-                <p className="text-xs opacity-60">
-                  Available balance: ₱{balance.toFixed(2)}
-                </p>
-              </div>
-
-              <div className="mt-auto space-y-3 pt-8">
-                <button
-                  onClick={placeOrder}
-                  disabled={cartCount === 0}
-                  className="w-full rounded-[15px] bg-[#C73E1D] px-4 py-4 text-sm font-semibold text-white hover:bg-[#AD3519] disabled:opacity-40"
-                >
-                  Confirm Order
-                </button>
-
-                <button
-                  onClick={() => setActiveTab("Menu")}
-                  className="w-full rounded-[15px] bg-[#EFEADE] px-4 py-4 text-sm font-semibold hover:bg-[#E5DCCB]"
-                >
-                  Back to Menu
-                </button>
-              </div>
-            </>
-          )}
-
-          {/* HOME AND MENU RIGHT PANEL */}
-
           {(activeTab === "Home" || activeTab === "Menu") && (
             <>
               <div className="rounded-[18px] bg-[#F9DA8A] p-4">
@@ -1149,10 +1587,10 @@ const firstName =
                   Earn points on every order
                 </h2>
                 <p className="mt-2 text-xs">
-                  Redeem your points at Rewards.
+                  Points are added after payment confirmation.
                 </p>
                 <button
-                  onClick={() => setActiveTab("Rewards")}
+                  onClick={() => openTab("Rewards")}
                   className="mt-4 rounded-xl bg-[#2D2A26] px-4 py-2 text-xs font-semibold text-white"
                 >
                   View Rewards
@@ -1175,23 +1613,21 @@ const firstName =
 
               <div className="mt-5 flex-1 space-y-4">
                 {cartItems.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex items-center gap-3"
-                  >
+                  <div key={item.id} className="flex items-center gap-3">
                     <FoodImage
                       item={item}
                       className="h-14 w-14 shrink-0 rounded-xl"
+                      onImageClick={(url, name) =>
+                        setSelectedImage({ url, name })
+                      }
                     />
-
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-semibold">
                         {item.name}
                       </p>
                       <p className="mt-1 text-sm font-bold">
-                        ₱{item.price}
+                        ₱{item.price.toFixed(2)}
                       </p>
-
                       <div className="mt-2 flex items-center gap-2">
                         <button
                           onClick={() => changeQuantity(item.id, -1)}
@@ -1221,10 +1657,7 @@ const firstName =
 
                 {cartCount === 0 && (
                   <div className="rounded-xl bg-[#F0E8DC]/70 px-3 py-8 text-center">
-                    <ShoppingBag
-                      size={32}
-                      className="mx-auto opacity-40"
-                    />
+                    <ShoppingBag size={32} className="mx-auto opacity-40" />
                     <p className="mt-3 text-sm font-semibold">
                       Your order is empty
                     </p>
@@ -1238,87 +1671,249 @@ const firstName =
               <div className="my-5 border-t border-dashed border-[#2D2A26]/30" />
 
               <div className="flex items-center justify-between">
-                <h3 className="font-semibold">Recent Orders</h3>
-                <button
-                  onClick={() => setModal("orders")}
-                  className="text-xs font-semibold text-[#C73E1D]"
-                >
-                  View all
-                </button>
+                <h3 className="font-semibold">Order Summary</h3>
+                <span className="text-lg font-bold">
+                  ₱{cartTotal.toFixed(2)}
+                </span>
               </div>
 
-              <div className="mt-3 space-y-2">
-                {recentOrders.slice(0, 2).map((order) => (
-                  <button
-                    key={order.id}
-                    onClick={() => reorder(order.name)}
-                    className="flex w-full items-center justify-between rounded-xl p-2 text-left hover:bg-white/70"
-                  >
-                    <span className="flex items-center gap-2">
-                      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#EFE3CC]">
-                        <Utensils size={17} />
-                      </span>
-                      <span>
-                        <span className="block text-xs font-medium">
-                          {order.name}
-                        </span>
-                        <span className="text-[10px] opacity-50">
-                          Reorder
-                        </span>
-                      </span>
-                    </span>
-                    <span className="text-xs font-semibold">
-                      ₱{order.price}
-                    </span>
-                  </button>
-                ))}
-              </div>
+              <p className="mt-2 text-xs opacity-60">
+                Pay at the cashier after submitting your order.
+              </p>
 
-              <div className="mt-5 border-t border-dashed border-[#2D2A26]/40 pt-4">
+              <button
+                onClick={() => openTab("Checkout")}
+                disabled={cartCount === 0}
+                className="mt-4 flex w-full items-center justify-center gap-2 rounded-[15px] bg-[#2D2A26] px-4 py-3 text-sm font-semibold text-white disabled:opacity-40"
+              >
+                Go to checkout
+                <ChevronRight size={18} />
+              </button>
+            </>
+          )}
+
+          {activeTab === "Checkout" && (
+            <>
+              <h2 className="text-2xl font-semibold">Summary</h2>
+
+              <div className="mt-7 space-y-5">
                 <div className="flex items-center justify-between">
-                  <span className="text-sm">Sub Total</span>
-                  <span className="text-lg font-bold">
+                  <span className="text-sm opacity-70">Subtotal</span>
+                  <span className="font-semibold">
                     ₱{cartTotal.toFixed(2)}
                   </span>
                 </div>
-                <p className="mt-2 text-xs opacity-60">
-                  Available balance: ₱{balance.toFixed(2)}
+
+                <div className="flex items-center justify-between">
+                  <span className="text-sm opacity-70">Items</span>
+                  <span className="font-semibold">{cartCount}</span>
+                </div>
+
+                <div className="border-t border-dashed border-[#2D2A26]/40 pt-5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xl font-semibold">TOTAL</span>
+                    <span className="text-2xl font-bold">
+                      ₱{cartTotal.toFixed(2)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-6 rounded-xl bg-[#D3E5CC] p-4">
+                <p className="text-sm font-semibold">Payment at Cashier</p>
+                <p className="mt-1 text-xs opacity-70">
+                  Your order remains pending until the cashier confirms it.
                 </p>
+              </div>
+
+              <div className="mt-auto space-y-3 pt-8">
                 <button
-                  onClick={() => setActiveTab("Checkout")}
-                  disabled={cartCount === 0}
-                  className="mt-4 flex w-full items-center justify-center gap-2 rounded-[15px] bg-[#2D2A26] px-4 py-3 text-sm font-semibold text-white hover:bg-black disabled:cursor-not-allowed disabled:opacity-40"
+                  onClick={() => void placeOrder()}
+                  disabled={cartCount === 0 || checkoutLoading}
+                  className="w-full rounded-[15px] bg-[#C73E1D] px-4 py-4 text-sm font-semibold text-white disabled:opacity-40"
                 >
-                  Go to checkout
-                  <ChevronRight size={18} />
+                  {checkoutLoading ? "Submitting..." : "Submit Order"}
+                </button>
+
+                <button
+                  onClick={() => openTab("Menu")}
+                  className="w-full rounded-[15px] bg-[#EFEADE] px-4 py-4 text-sm font-semibold"
+                >
+                  Back to Menu
                 </button>
               </div>
+            </>
+          )}
+
+          {activeTab === "Rewards" && (
+            <>
+              <h2 className="text-xl font-bold">Reward Information</h2>
+
+              <div className="mt-5 rounded-[18px] bg-[#FFD5C6] p-4">
+                <Star size={27} />
+                <p className="mt-3 text-sm font-bold">
+                  Your current points
+                </p>
+                <p className="mt-2 text-3xl font-bold">
+                  {pointsLoading ? "..." : points} pts
+                </p>
+              </div>
+
+              <div className="mt-5 rounded-[18px] bg-[#D3E5CC] p-4">
+                <Gift size={25} />
+                <p className="mt-3 text-sm font-bold">Earn more points</p>
+                <p className="mt-2 text-xs leading-5">
+                  Earn 1 point for every ₱10 spent after payment confirmation.
+                </p>
+              </div>
+
+              <button
+                onClick={() => openTab("Home")}
+                className="mt-auto w-full rounded-[15px] bg-[#C73E1D] px-4 py-3 text-sm font-semibold text-white"
+              >
+                Done
+              </button>
+            </>
+          )}
+
+          {activeTab === "History" && (
+            <>
+              <h2 className="text-xl font-bold">Order Updates</h2>
+
+              <div className="mt-5 rounded-[18px] bg-[#F9DA8A] p-4">
+                <Clock size={25} />
+                <p className="mt-3 text-sm font-bold">Pending orders</p>
+                <p className="mt-2 text-2xl font-bold">
+                  {orders.filter(
+                    (order) =>
+                      !["completed", "confirmed", "paid", "cancelled"].includes(
+                        order.status.toLowerCase()
+                      )
+                  ).length}
+                </p>
+              </div>
+
+              <div className="mt-5 rounded-[18px] bg-[#D3E5CC] p-4">
+                <CheckCircle2 size={25} />
+                <p className="mt-3 text-sm font-bold">Successful orders</p>
+                <p className="mt-2 text-2xl font-bold">
+                  {orders.filter((order) =>
+                    ["completed", "confirmed", "paid"].includes(
+                      order.status.toLowerCase()
+                    )
+                  ).length}
+                </p>
+              </div>
+
+              <button
+                onClick={() => {
+                  void loadOrders();
+                  void loadPoints();
+                }}
+                className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-[#2D2A26] px-4 py-3 text-sm font-semibold text-white"
+              >
+                <RefreshCw size={16} />
+                Refresh updates
+              </button>
             </>
           )}
         </aside>
       </div>
 
-      {/* NOTIFICATION */}
-
-      {notice && (
-        <div className="fixed bottom-5 left-1/2 z-[80] flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center justify-between gap-3 rounded-xl bg-[#2D2A26] px-4 py-3 text-sm text-white shadow-xl">
-          <span>{notice}</span>
-          <button
-            onClick={() => setNotice("")}
-            aria-label="Dismiss notification"
+      {/* LOGOUT CONFIRMATION MODAL */}
+      {showLogoutConfirm && (
+        <div
+          className="fixed inset-0 z-[150] flex items-center justify-center bg-[#2D2A26]/70 p-4 backdrop-blur-sm"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setShowLogoutConfirm(false);
+            }
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="logout-title"
+            className="w-full max-w-md rounded-[26px] bg-[#F9F5EF] p-6 shadow-2xl sm:p-8"
           >
-            <X size={18} />
-          </button>
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-[#FFE2D9] text-[#C73E1D]">
+              <LogOut size={30} />
+            </div>
+
+            <div className="mt-5 text-center">
+              <h2 id="logout-title" className="text-2xl font-bold">
+                Log out of KainTap?
+              </h2>
+
+              <p className="mt-3 text-sm leading-6 text-[#2D2A26]/65">
+                Are you sure you want to end your current student session?
+                You will return to the welcome screen.
+              </p>
+            </div>
+
+            <div className="mt-7 grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => setShowLogoutConfirm(false)}
+                className="rounded-xl bg-[#EFE3CC] px-4 py-3 text-sm font-semibold transition hover:bg-[#E5D8C2]"
+              >
+                Cancel
+              </button>
+
+              <button
+                type="button"
+                onClick={confirmLogout}
+                className="flex items-center justify-center gap-2 rounded-xl bg-[#C73E1D] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#A83218]"
+              >
+                <LogOut size={16} />
+                Log Out
+              </button>
+            </div>
+          </section>
         </div>
       )}
 
-      {/* MODALS */}
+      {/* NOTICE MODAL */}
+      {noticeModalOpen && (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-[#2D2A26]/60 p-4 backdrop-blur-sm">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="notice-title"
+            className="w-full max-w-sm rounded-[24px] bg-[#F9F5EF] p-6 text-center shadow-2xl"
+          >
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#D3E5CC]">
+              <CheckCircle2 size={32} />
+            </div>
 
+            <h2 id="notice-title" className="mt-4 text-xl font-bold">
+              KainTap Notification
+            </h2>
+
+            <p className="mt-3 text-sm leading-6 opacity-70">{notice}</p>
+
+            <button
+              onClick={() => {
+                setNoticeModalOpen(false);
+                setNotice("");
+              }}
+              className="mt-6 w-full rounded-xl bg-[#C73E1D] px-5 py-3 font-semibold text-white"
+            >
+              Okay
+            </button>
+          </section>
+        </div>
+      )}
+
+      {/* PROFILE / CART MODAL */}
       {modal && (
         <div
           className="fixed inset-0 z-[70] flex items-center justify-center bg-[#2D2A26]/60 p-4 backdrop-blur-sm"
           onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setModal(null);
+            if (e.target === e.currentTarget && !savingName) {
+              setModal(null);
+              setEditingName(false);
+            }
           }}
         >
           <section
@@ -1328,147 +1923,127 @@ const firstName =
           >
             <div className="flex items-center justify-between">
               <h2 className="text-2xl font-bold">
-                {modal === "cart"
-  ? "Your Cart"
-  : modal === "balance"
-  ? "Account Balance"
-  : modal === "profile"
-  ? "Edit Student Profile"
-  : "Recent Orders"}
+                {modal === "cart" ? "Your Cart" : "Student Profile"}
               </h2>
 
               <button
-                onClick={() => setModal(null)}
+                onClick={() => {
+                  if (savingName) return;
+                  setModal(null);
+                  setEditingName(false);
+                }}
                 aria-label="Close modal"
                 className="rounded-full p-2 hover:bg-black/5"
               >
                 <X />
               </button>
             </div>
-                    {modal === "profile" && (
-  <div className="mt-6">
-    <div className="rounded-2xl bg-[#D3E5CC] p-5">
-      <div className="flex items-center gap-3">
-        <div className="flex h-12 w-12 items-center justify-center rounded-full bg-white">
-          <UserRound size={24} />
-        </div>
 
-        <div>
-          <h3 className="font-semibold">
-            Student Information
-          </h3>
-          <p className="text-xs opacity-60">
-            Your registered student details
-          </p>
-        </div>
-      </div>
-    </div>
+            {/* EDITABLE PROFILE */}
+            {modal === "profile" && (
+              <div className="mt-6">
+                <div className="rounded-2xl bg-[#D3E5CC] p-5">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-full bg-white">
+                      <UserRound size={24} />
+                    </div>
+                    <div>
+                      <h3 className="font-semibold">Student Information</h3>
+                      <p className="text-xs opacity-60">
+                        Manage your student profile
+                      </p>
+                    </div>
+                  </div>
+                </div>
 
-    {/* STUDENT ID - READ ONLY */}
-    <div className="mt-5">
-      <label className="mb-2 block text-sm font-semibold">
-        Student ID Number
-      </label>
+                <div className="mt-5">
+                  <label className="mb-2 block text-sm font-semibold">
+                    Student ID Number
+                  </label>
+                  <input
+                    value={studentId || "Guest"}
+                    readOnly
+                    className="w-full rounded-xl border border-[#2D2A26]/15 bg-[#EFEADE] px-4 py-3 font-semibold tracking-widest"
+                  />
+                </div>
 
-      <input
-        type="text"
-        value={studentId}
-        readOnly
-        disabled
-        className="w-full rounded-xl border border-[#2D2A26]/15 bg-[#EFEADE] px-4 py-3 font-semibold tracking-widest text-[#2D2A26]/70 outline-none"
-      />
+                <div className="mt-5">
+                  <label className="mb-2 block text-sm font-semibold">
+                    Full Name
+                  </label>
+                  <input
+                    type="text"
+                    value={nameDraft}
+                    onChange={(e) => setNameDraft(e.target.value)}
+                    readOnly={!editingName}
+                    maxLength={100}
+                    placeholder="Enter your full name"
+                    className={`w-full rounded-xl border border-[#2D2A26]/15 px-4 py-3 outline-none focus:border-[#C73E1D] ${
+                      editingName ? "bg-white" : "bg-[#EFEADE]"
+                    }`}
+                  />
+                  <p className="mt-2 text-xs opacity-50">
+                    {editingName
+                      ? "Enter your correct full name, then save your changes."
+                      : "Select Edit Name to update your registered name."}
+                  </p>
+                </div>
 
-      <p className="mt-2 text-xs opacity-50">
-        Your Student ID cannot be changed.
-      </p>
-    </div>
+                {!editingName ? (
+                  <button
+                    onClick={() => {
+                      setNameDraft(
+                        displayName === "Student" ? "" : displayName
+                      );
+                      setEditingName(true);
+                    }}
+                    disabled={!studentId}
+                    className="mt-5 w-full rounded-xl bg-[#2D2A26] px-5 py-3 font-semibold text-white disabled:opacity-40"
+                  >
+                    Edit Name
+                  </button>
+                ) : (
+                  <div className="mt-5 grid grid-cols-2 gap-3">
+                    <button
+                      onClick={() => {
+                        setEditingName(false);
+                        setNameDraft(displayName === "Student" ? "" : displayName);
+                      }}
+                      disabled={savingName}
+                      className="rounded-xl bg-[#EFE3CC] px-4 py-3 font-semibold disabled:opacity-50"
+                    >
+                      Cancel
+                    </button>
 
-    {/* FULL NAME */}
-    <div className="mt-5">
-      <label className="mb-2 block text-sm font-semibold">
-        Full Name
-      </label>
+                    <button
+                      onClick={() => void saveStudentName()}
+                      disabled={savingName || nameDraft.trim().length < 2}
+                      className="flex items-center justify-center gap-2 rounded-xl bg-[#C73E1D] px-4 py-3 font-semibold text-white disabled:opacity-50"
+                    >
+                      {savingName ? (
+                        <>
+                          <Loader2 size={17} className="animate-spin" />
+                          Saving...
+                        </>
+                      ) : (
+                        "Save Changes"
+                      )}
+                    </button>
+                  </div>
+                )}
 
-      <input
-        type="text"
-        value={nameDraft}
-        onChange={(e) => {
-          setNameDraft(e.target.value);
-          setProfileError("");
-        }}
-        disabled={profileSaving || !isEditingProfile}
-        placeholder="Enter your full name"
-        maxLength={100}
-        className="w-full rounded-xl border border-[#2D2A26]/15 bg-white px-4 py-3 outline-none transition focus:border-[#C73E1D] disabled:bg-[#EFEADE]"
-      />
+                {!editingName && (
+                  <button
+                    onClick={() => setModal(null)}
+                    className="mt-3 w-full rounded-xl bg-[#C73E1D] px-5 py-3 font-semibold text-white"
+                  >
+                    Close
+                  </button>
+                )}
+              </div>
+            )}
 
-      <p className="mt-2 text-xs opacity-50">
-        You can update the name associated with your student account.
-      </p>
-    </div>
-
-    {/* ERROR MESSAGE */}
-    {profileError && (
-      <p
-        role="alert"
-        className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-700"
-      >
-        {profileError}
-      </p>
-    )}
-
-    {/* PROFILE BUTTONS */}
-    <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-      {!isEditingProfile ? (
-        <button
-          type="button"
-          onClick={() => {
-            setNameDraft(studentProfile?.fullName || "");
-            setProfileError("");
-            setIsEditingProfile(true);
-          }}
-          className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#C73E1D] px-5 py-3 font-semibold text-white transition hover:bg-[#AD3519]"
-        >
-          <Pencil size={17} />
-          Edit Name
-        </button>
-      ) : (
-        <button
-          type="button"
-          onClick={() => void saveStudentProfile()}
-          disabled={profileSaving}
-          className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#C73E1D] px-5 py-3 font-semibold text-white transition hover:bg-[#AD3519] disabled:opacity-50"
-        >
-          {profileSaving ? (
-            <>
-              <Loader2 size={18} className="animate-spin" />
-              Saving...
-            </>
-          ) : (
-            <>
-              <Save size={18} />
-              Save Changes
-            </>
-          )}
-        </button>
-      )}
-
-      <button
-        type="button"
-        disabled={profileSaving}
-        onClick={() => {
-          setNameDraft(studentProfile?.fullName || "");
-          setProfileError("");
-          setIsEditingProfile(false);
-          setModal(null);
-        }}
-        className="flex-1 rounded-xl bg-[#EFE3CC] px-5 py-3 font-semibold transition hover:bg-[#DCC9A4] disabled:opacity-50"
-      >
-        Cancel
-      </button>
-    </div>
-  </div>
-)}
+            {/* CART MODAL */}
             {modal === "cart" && (
               <>
                 <div className="mt-6 space-y-3">
@@ -1480,12 +2055,15 @@ const firstName =
                       <FoodImage
                         item={item}
                         className="h-14 w-14 shrink-0 rounded-xl"
+                        onImageClick={(url, name) =>
+                          setSelectedImage({ url, name })
+                        }
                       />
 
                       <div className="min-w-0 flex-1">
                         <p className="font-semibold">{item.name}</p>
                         <p className="text-sm opacity-60">
-                          ₱{item.price} each
+                          ₱{item.price.toFixed(2)} each
                         </p>
                       </div>
 
@@ -1517,7 +2095,7 @@ const firstName =
 
                   {!cartCount && (
                     <p className="py-8 text-center text-sm opacity-60">
-                      Your cart is empty. Add something delicious!
+                      Your cart is empty.
                     </p>
                   )}
                 </div>
@@ -1527,63 +2105,56 @@ const firstName =
                   <span>₱{cartTotal.toFixed(2)}</span>
                 </div>
 
-                <p className="mt-1 text-sm opacity-60">
-                  Available balance: ₱{balance.toFixed(2)}
+                <p className="mt-2 text-sm opacity-60">
+                  Payment will be made at the cashier.
                 </p>
 
                 <button
                   onClick={() => {
                     setModal(null);
-                    setActiveTab("Checkout");
+                    openTab("Checkout");
                   }}
                   disabled={!cartCount}
-                  className="mt-5 w-full rounded-xl bg-[#C73E1D] py-4 font-semibold text-white hover:bg-[#AD3519] disabled:opacity-40"
+                  className="mt-5 w-full rounded-xl bg-[#C73E1D] py-4 font-semibold text-white disabled:opacity-40"
                 >
                   Proceed to checkout
                 </button>
               </>
             )}
-
-            {modal === "balance" && (
-              <div className="mt-6 rounded-2xl bg-[#D3E5CC] p-6">
-                <Wallet size={30} />
-                <p className="mt-4 text-sm">
-                  Available account balance
-                </p>
-                <p className="mt-1 text-4xl font-bold">
-                  ₱{balance.toFixed(2)}
-                </p>
-                <p className="mt-3 text-sm opacity-65">
-                  Your current demo account balance.
-                </p>
-              </div>
-            )}
-
-            {modal === "orders" && (
-              <div className="mt-6 space-y-3">
-                {recentOrders.map((order) => (
-                  <div
-                    key={order.id}
-                    className="flex items-center justify-between rounded-xl bg-white/70 p-4"
-                  >
-                    <span>{order.name}</span>
-                    <div className="flex items-center gap-3">
-                      <strong>₱{order.price}</strong>
-                      <button
-                        onClick={() => {
-                          reorder(order.name);
-                          setModal(null);
-                        }}
-                        className="text-xs font-semibold text-[#C73E1D]"
-                      >
-                        Reorder
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
           </section>
+        </div>
+      )}
+
+      {/* ENLARGED MENU IMAGE */}
+      {selectedImage && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) {
+              setSelectedImage(null);
+            }
+          }}
+        >
+          <div className="relative w-full max-w-4xl">
+            <button
+              type="button"
+              onClick={() => setSelectedImage(null)}
+              aria-label="Close enlarged image"
+              className="absolute -right-2 -top-12 rounded-full bg-white/15 p-2 text-white"
+            >
+              <X size={25} />
+            </button>
+
+            <img
+              src={selectedImage.url}
+              alt={selectedImage.name}
+              className="max-h-[80vh] w-full rounded-2xl object-contain"
+            />
+
+            <p className="mt-4 text-center text-lg font-semibold text-white">
+              {selectedImage.name}
+            </p>
+          </div>
         </div>
       )}
     </main>

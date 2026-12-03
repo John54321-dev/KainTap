@@ -1,94 +1,111 @@
 
-import { useState } from 'react';
+import { useEffect, useState } from "react";
+import { useKioskSession } from "./hooks/useKioskSession";
 
-import KainTapWelcome from './components/KainTapWelcome';
-import StudentLogin from './components/StudentLogin';
-import KainTapDashboard from './components/KainTapDashboard';
-import AdminLogin from './components/AdminLogin';
-import AdminDashboard from './components/AdminDashboard';
+import KainTapWelcome from "./components/KainTapWelcome";
+import StudentLogin from "./components/StudentLogin";
+import KainTapDashboard from "./components/KainTapDashboard";
+import AdminLogin from "./components/AdminLogin";
+import AdminDashboard from "./components/AdminDashboard";
 
-import { logoutAdmin } from './services/adminAuth';
+import { logoutAdmin } from "./services/adminAuth";
 
 type Page =
-  | 'welcome'
-  | 'login'
-  | 'dashboard'
-  | 'admin-login'
-  | 'admin-dashboard';
+  | "welcome"
+  | "login"
+  | "dashboard"
+  | "admin-login"
+  | "admin-dashboard";
 
 export default function App() {
-  const [currentPage, setCurrentPage] =
-    useState<Page>('welcome');
+  const {
+    studentId,
+    isAuthenticated,
+    startSession,
+    logout: clearStudentSession,
+  } = useKioskSession();
 
-  const [studentId, setStudentId] = useState('');
-  const [adminEmail, setAdminEmail] = useState('');
+  // Restore the student dashboard after a browser refresh.
+  const [currentPage, setCurrentPage] = useState<Page>(
+    () => (isAuthenticated ? "dashboard" : "welcome")
+  );
+
+  const [adminEmail, setAdminEmail] = useState("");
+
+  useEffect(() => {
+    if (!isAuthenticated && currentPage === "dashboard") {
+      setCurrentPage("welcome");
+    }
+  }, [isAuthenticated, currentPage]);
 
   // Student login or guest login.
   const handleContinue = (id: string) => {
-    const normalizedId = id.replace(/\D/g, '');
+    const normalizedId = id.replace(/\D/g, "");
 
-    setStudentId(normalizedId);
-    setCurrentPage('dashboard');
+    // Empty ID means Guest mode.
+    startSession(normalizedId);
+
+    setCurrentPage("dashboard");
   };
 
-  // Student logout.
+  // Student manual logout.
   const handleLogout = () => {
-    setStudentId('');
-    setCurrentPage('welcome');
+    clearStudentSession();
+    setCurrentPage("welcome");
   };
 
   // Admin authentication successful.
   const handleAdminSuccess = (email: string) => {
     setAdminEmail(email);
-    setCurrentPage('admin-dashboard');
+    setCurrentPage("admin-dashboard");
   };
 
-  // Admin logout.
+  // Admin logout remains separate from student kiosk sessions.
   const handleAdminLogout = async () => {
     try {
       await logoutAdmin();
 
-      setAdminEmail('');
-      setCurrentPage('welcome');
+      setAdminEmail("");
+      setCurrentPage("welcome");
     } catch (error) {
-      console.error('ADMIN LOGOUT ERROR:', error);
-      alert('Unable to log out. Please try again.');
+      console.error("ADMIN LOGOUT ERROR:", error);
+      alert("Unable to log out. Please try again.");
     }
   };
 
   const openAdminLogin = () => {
-    setCurrentPage('admin-login');
+    setCurrentPage("admin-login");
   };
 
   return (
     <>
       {/* WELCOME PAGE */}
-      {currentPage === 'welcome' && (
+      {currentPage === "welcome" && (
         <KainTapWelcome
-          onStartOrder={() => setCurrentPage('login')}
-          onCheckBalance={() => setCurrentPage('login')}
+          onStartOrder={() => setCurrentPage("login")}
+          onCheckBalance={() => setCurrentPage("login")}
           onAdminLogin={openAdminLogin}
         />
       )}
 
       {/* STUDENT LOGIN */}
-      {currentPage === 'login' && (
+      {currentPage === "login" && (
         <>
           <KainTapWelcome
-            onStartOrder={() => setCurrentPage('login')}
-            onCheckBalance={() => setCurrentPage('login')}
+            onStartOrder={() => setCurrentPage("login")}
+            onCheckBalance={() => setCurrentPage("login")}
             onAdminLogin={openAdminLogin}
           />
 
           <StudentLogin
-            onBack={() => setCurrentPage('welcome')}
+            onBack={() => setCurrentPage("welcome")}
             onContinue={handleContinue}
           />
         </>
       )}
 
       {/* STUDENT DASHBOARD */}
-      {currentPage === 'dashboard' && (
+      {currentPage === "dashboard" && isAuthenticated && (
         <KainTapDashboard
           studentId={studentId}
           onLogout={handleLogout}
@@ -96,15 +113,15 @@ export default function App() {
       )}
 
       {/* ADMIN LOGIN */}
-      {currentPage === 'admin-login' && (
+      {currentPage === "admin-login" && (
         <AdminLogin
-          onBack={() => setCurrentPage('welcome')}
+          onBack={() => setCurrentPage("welcome")}
           onSuccess={handleAdminSuccess}
         />
       )}
 
       {/* ADMIN DASHBOARD */}
-      {currentPage === 'admin-dashboard' && (
+      {currentPage === "admin-dashboard" && (
         <AdminDashboard
           adminEmail={adminEmail}
           onLogout={handleAdminLogout}
