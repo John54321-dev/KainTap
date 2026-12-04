@@ -29,6 +29,11 @@ import {
   Clock,
   RefreshCw,
   AlertTriangle,
+  Folder,
+  FolderOpen,
+  Plus,
+  PlusCircle,
+  ChevronRight,
 } from "lucide-react";
 
 import { supabase } from "../supabaseClient";
@@ -231,8 +236,12 @@ export default function AdminDashboard({
   adminEmail,
   onLogout,
 }: Props) {
+  const [menuModal, setMenuModal] = useState<
+  "add" | "existing" | null
+>(null);
   const [section, setSection] = useState<Section>("home");
-
+  const [selectedMenuCategory, setSelectedMenuCategory] =
+  useState("All Items");
   const [pendingOrders, setPendingOrders] = useState<PendingOrder[]>([]);
   const [confirmingOrderId, setConfirmingOrderId] = useState<string | null>(
     null
@@ -1454,318 +1463,617 @@ export default function AdminDashboard({
             {/* MENU MANAGEMENT */}
             {/* ================================== */}
 
-            {!loading && section === "menu" && (
-              <div className="space-y-5">
-                <form
-                  onSubmit={saveMenuItem}
-                  className="space-y-3 rounded-2xl bg-[#F0E8DC] p-4"
+            
+
+
+{!loading && section === "menu" && (
+  <div className="space-y-5">
+
+    {/* MENU MANAGEMENT HEADER */}
+    <div className="rounded-2xl border border-[#E8DDCC] bg-white p-5 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold">Menu Management</h2>
+          <p className="mt-1 text-sm text-gray-500">
+            Add new food items or manage your existing cafeteria menu.
+          </p>
+        </div>
+
+        <div className="rounded-xl bg-[#F9F5EF] px-4 py-2 text-center">
+          <p className="text-xl font-bold text-[#C73E1D]">
+            {menuItems.length}
+          </p>
+          <p className="text-xs text-gray-500">Total Menu Items</p>
+        </div>
+      </div>
+    </div>
+
+    {/* MENU ACTION BUTTONS */}
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+
+      {/* ADD MENU BUTTON */}
+      <button
+        type="button"
+        onClick={() => {
+          setMenuModal("add");
+        }}
+        className="group flex items-center gap-4 rounded-2xl border border-[#E8DDCC] bg-white p-5 text-left shadow-sm transition hover:-translate-y-1 hover:border-[#C73E1D] hover:shadow-md"
+      >
+        <div className="rounded-2xl bg-[#F9E5DD] p-4 transition group-hover:bg-[#F5D7CC]">
+          <PlusCircle size={30} className="text-[#C73E1D]" />
+        </div>
+
+        <div className="min-w-0 flex-1">
+          <h3 className="font-bold text-[#2D2A26]">
+            Add Menu Item
+          </h3>
+          <p className="mt-1 text-xs text-gray-500">
+            Create a new food or drink item.
+          </p>
+        </div>
+
+        <ChevronRight size={20} className="text-gray-400" />
+      </button>
+
+      {/* EXISTING MENU BUTTON */}
+      <button
+        type="button"
+        onClick={() => setMenuModal("existing")}
+        className="group flex items-center gap-4 rounded-2xl border border-[#E8DDCC] bg-white p-5 text-left shadow-sm transition hover:-translate-y-1 hover:border-[#C73E1D] hover:shadow-md"
+      >
+        <div className="rounded-2xl bg-[#EFE3CC] p-4 transition group-hover:bg-[#E5D5B9]">
+          <FolderOpen size={30} className="text-[#C73E1D]" />
+        </div>
+
+        <div className="min-w-0 flex-1">
+          <h3 className="font-bold text-[#2D2A26]">
+            Existing Menu
+          </h3>
+          <p className="mt-1 text-xs text-gray-500">
+            Browse, edit, and manage menu items.
+          </p>
+        </div>
+
+        <ChevronRight size={20} className="text-gray-400" />
+      </button>
+    </div>
+
+    {/* ====================================== */}
+    {/* ADD / EDIT MENU MODAL */}
+    {/* ====================================== */}
+
+    {menuModal === "add" && (
+      <div
+        className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-3 sm:p-5"
+        onMouseDown={(e) => {
+          if (e.target === e.currentTarget && !saving) {
+            setMenuModal(null);
+          }
+        }}
+      >
+        <div className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+
+          {/* MODAL HEADER */}
+          <div className="flex items-center justify-between border-b border-[#E8DDCC] bg-[#F9F5EF] p-5">
+            <div className="flex items-center gap-3">
+              <div className="rounded-xl bg-[#F9E5DD] p-2">
+                <Utensils size={22} className="text-[#C73E1D]" />
+              </div>
+
+              <div>
+                <h3 className="font-bold text-lg">
+                  {editingId ? "Edit Menu Item" : "Add Menu Item"}
+                </h3>
+                <p className="text-xs text-gray-500">
+                  Enter your menu item information.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => {
+                setMenuModal(null);
+                resetForms();
+              }}
+              className="rounded-lg p-2 hover:bg-[#EFE3CC] disabled:opacity-50"
+            >
+              <X size={20} />
+            </button>
+          </div>
+
+          {/* FORM CONTENT */}
+          <div className="overflow-y-auto p-5">
+  <form
+  onSubmit={async (e) => {
+    await saveMenuItem(e);
+  }}
+  className="space-y-4"
+>
+              <div>
+                <label className="mb-1.5 block text-sm font-semibold">
+                  Food Name
+                </label>
+                <input
+                  required
+                  value={menuForm.name}
+                  onChange={(e) =>
+                    setMenuForm({ ...menuForm, name: e.target.value })
+                  }
+                  placeholder="Enter food name"
+                  className="w-full rounded-xl border border-[#E8DDCC] bg-[#F9F5EF] p-3 text-sm outline-none focus:border-[#C73E1D]"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-sm font-semibold">
+                  Price (₱)
+                </label>
+                <input
+                  required
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  value={menuForm.price}
+                  onChange={(e) =>
+                    setMenuForm({ ...menuForm, price: e.target.value })
+                  }
+                  placeholder="0.00"
+                  className="w-full rounded-xl border border-[#E8DDCC] bg-[#F9F5EF] p-3 text-sm outline-none focus:border-[#C73E1D]"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-sm font-semibold">
+                  Category
+                </label>
+                <select
+                  required
+                  value={menuForm.category}
+                  onChange={(e) =>
+                    setMenuForm({ ...menuForm, category: e.target.value })
+                  }
+                  className="w-full rounded-xl border border-[#E8DDCC] bg-[#F9F5EF] p-3 text-sm outline-none focus:border-[#C73E1D]"
                 >
-                  <h3 className="font-bold">
-                    {editingId ? "Edit Menu Item" : "Add Menu Item"}
-                  </h3>
+                  {!MENU_CATEGORIES.includes(menuForm.category) && (
+                    <option value={menuForm.category}>
+                      {menuForm.category}
+                    </option>
+                  )}
 
-                  <div className="grid gap-3 sm:grid-cols-2">
+                  {MENU_CATEGORIES.map((category) => (
+                    <option key={category} value={category}>
+                      {category}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* IMAGE UPLOAD */}
+              <div>
+                <label className="mb-1.5 block text-sm font-semibold">
+                  Food Photo
+                </label>
+
+                <div className="rounded-xl border border-dashed border-[#D8C7AE] bg-[#F9F5EF] p-4">
+                  <label className="flex cursor-pointer items-center justify-center gap-2 text-sm font-semibold text-[#C73E1D]">
+                    <ImagePlus size={19} />
+                    Upload Food Photo
+
                     <input
-                      required
-                      value={menuForm.name}
-                      onChange={(e) =>
-                        setMenuForm({ ...menuForm, name: e.target.value })
-                      }
-                      placeholder="Food name"
-                      className="rounded-xl bg-white p-3 text-sm outline-none"
+                      type="file"
+                      accept="image/*"
+                      className="sr-only"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0] || null;
+
+                        if (file) {
+                          if (file.size > 5 * 1024 * 1024) {
+                            alert("Image must not exceed 5 MB.");
+                            e.target.value = "";
+                            return;
+                          }
+
+                          if (menuImagePreview.startsWith("blob:")) {
+                            URL.revokeObjectURL(menuImagePreview);
+                          }
+
+                          setMenuImageFile(file);
+                          setMenuImagePreview(URL.createObjectURL(file));
+                        }
+                      }}
                     />
+                  </label>
 
-                    <input
-                      required
-                      type="number"
-                      min="0.01"
-                      step="0.01"
-                      value={menuForm.price}
-                      onChange={(e) =>
-                        setMenuForm({ ...menuForm, price: e.target.value })
+                  <p className="mt-2 text-center text-xs text-gray-400">
+                    JPG, PNG, or WebP · Maximum 5 MB
+                  </p>
+                </div>
+              </div>
+
+              {menuImagePreview && (
+                <div className="flex items-center gap-3 rounded-xl bg-[#F9F5EF] p-3">
+                  <img
+                    src={menuImagePreview}
+                    alt="Menu item preview"
+                    className="h-20 w-20 rounded-lg object-cover"
+                  />
+
+                  <div className="min-w-0 flex-1 text-xs">
+                    <p className="font-semibold">Photo Preview</p>
+                    <p className="mt-1 break-all text-gray-500">
+                      {menuImageFile?.name || "Current menu photo"}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (menuImagePreview.startsWith("blob:")) {
+                        URL.revokeObjectURL(menuImagePreview);
                       }
-                      placeholder="Price (₱)"
-                      className="rounded-xl bg-white p-3 text-sm outline-none"
-                    />
 
-                    <select
-                      required
-                      value={menuForm.category}
-                      onChange={(e) =>
-                        setMenuForm({ ...menuForm, category: e.target.value })
-                      }
-                      className="rounded-xl bg-white p-3 text-sm outline-none"
-                    >
-                      {!MENU_CATEGORIES.includes(menuForm.category) && (
-                        <option value={menuForm.category}>
-                          {menuForm.category}
-                        </option>
-                      )}
-                      {MENU_CATEGORIES.map((category) => (
-                        <option key={category} value={category}>
-                          {category}
-                        </option>
-                      ))}
-                    </select>
+                      setMenuImageFile(null);
+                      setMenuImagePreview("");
+                      setMenuForm({ ...menuForm, image_url: "" });
+                    }}
+                    className="rounded-lg bg-red-50 p-2 text-red-700"
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+              )}
 
-                    <div className="rounded-xl bg-white p-3">
-                      <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
-                        <ImagePlus size={18} className="text-[#C73E1D]" />
-                        Upload food photo
-                        <input
-                          type="file"
-                          accept="image/*"
-                          className="sr-only"
-                          onChange={(e) => {
-                            const file = e.target.files?.[0] || null;
+              {/* DESCRIPTION */}
+              <div>
+                <label className="mb-1.5 block text-sm font-semibold">
+                  Description
+                </label>
 
-                            if (file) {
-                              if (menuImagePreview.startsWith("blob:")) {
-                                URL.revokeObjectURL(menuImagePreview);
-                              }
+                <textarea
+                  value={menuForm.description}
+                  onChange={(e) =>
+                    setMenuForm({
+                      ...menuForm,
+                      description: e.target.value,
+                    })
+                  }
+                  placeholder="Describe your food or drink..."
+                  rows={3}
+                  className="w-full resize-none rounded-xl border border-[#E8DDCC] bg-[#F9F5EF] p-3 text-sm outline-none focus:border-[#C73E1D]"
+                />
+              </div>
 
-                              setMenuImageFile(file);
-                              setMenuImagePreview(URL.createObjectURL(file));
-                            }
-                          }}
-                        />
-                      </label>
-                      <p className="mt-1 text-xs opacity-50">
-                        JPG, PNG, or WebP · maximum 5 MB
+              {/* OPTIONS */}
+              <div className="space-y-3 rounded-xl bg-[#F9F5EF] p-4">
+                <label className="flex items-center gap-3 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={menuForm.is_available}
+                    onChange={(e) =>
+                      setMenuForm({
+                        ...menuForm,
+                        is_available: e.target.checked,
+                      })
+                    }
+                    className="accent-[#C73E1D]"
+                  />
+                  Available to students
+                </label>
+
+                <label className="flex items-center gap-3 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={menuForm.is_popular_today}
+                    onChange={(e) =>
+                      setMenuForm({
+                        ...menuForm,
+                        is_popular_today: e.target.checked,
+                      })
+                    }
+                    className="accent-[#C73E1D]"
+                  />
+                  <Star size={17} className="text-[#C73E1D]" />
+                  Show in Popular Today
+                </label>
+              </div>
+
+              {/* BUTTONS */}
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#C73E1D] px-4 py-3 text-sm font-bold text-white hover:bg-[#A83217] disabled:opacity-50"
+                >
+                  {saving ? (
+                    <Loader2 size={17} className="animate-spin" />
+                  ) : (
+                    <Save size={17} />
+                  )}
+
+                  {editingId ? "Save Changes" : "Add Menu Item"}
+                </button>
+
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => {
+                    setMenuModal(null);
+                    resetForms();
+                  }}
+                  className="rounded-xl bg-[#EFE3CC] px-4 py-3 text-sm font-semibold disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+    )}
+
+    {/* ====================================== */}
+    {/* EXISTING MENU MODAL */}
+    {/* ====================================== */}
+
+    {menuModal === "existing" && (
+      <div
+        className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-3 sm:p-5"
+        onMouseDown={(e) => {
+          if (e.target === e.currentTarget) {
+            setMenuModal(null);
+          }
+        }}
+      >
+        <div className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+
+          {/* HEADER */}
+          <div className="flex items-center justify-between border-b border-[#E8DDCC] bg-[#F9F5EF] p-5">
+            <div className="flex items-center gap-3">
+              <div className="rounded-xl bg-[#EFE3CC] p-2">
+                <FolderOpen size={22} className="text-[#C73E1D]" />
+              </div>
+
+              <div>
+                <h3 className="text-lg font-bold">Existing Menu Items</h3>
+                <p className="text-xs text-gray-500">
+                  Browse and manage your cafeteria menu.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setMenuModal(null)}
+              className="rounded-lg p-2 hover:bg-[#EFE3CC]"
+            >
+              <X size={20} />
+            </button>
+          </div>
+
+          {/* MENU CONTENT */}
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <div className="grid grid-cols-1 sm:grid-cols-[190px_minmax(0,1fr)]">
+
+              {/* CATEGORY FOLDERS */}
+              <aside className="border-b border-[#E8DDCC] bg-[#F9F5EF] p-3 sm:border-b-0 sm:border-r">
+                <h4 className="mb-3 px-2 text-xs font-bold uppercase tracking-wider text-gray-400">
+                  Menu Categories
+                </h4>
+
+                <div className="flex gap-2 overflow-x-auto pb-1 sm:flex-col sm:overflow-visible">
+
+                  <button
+                    type="button"
+                    onClick={() => setSelectedMenuCategory("All Items")}
+                    className={`flex shrink-0 items-center justify-between gap-2 rounded-xl p-3 text-xs font-semibold ${
+                      selectedMenuCategory === "All Items"
+                        ? "bg-[#C73E1D] text-white"
+                        : "bg-white hover:bg-[#EFE3CC]"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2">
+                      <FolderOpen size={17} />
+                      All Items
+                    </span>
+                    {menuItems.length}
+                  </button>
+
+                  {menuCategoryNames.map((category) => {
+                    const count = groupedMenu[category]?.length || 0;
+                    const active = selectedMenuCategory === category;
+
+                    return (
+                      <button
+                        key={category}
+                        type="button"
+                        onClick={() => setSelectedMenuCategory(category)}
+                        className={`flex shrink-0 items-center justify-between gap-2 rounded-xl p-3 text-xs font-semibold ${
+                          active
+                            ? "bg-[#C73E1D] text-white"
+                            : "bg-white text-[#2D2A26] hover:bg-[#EFE3CC]"
+                        }`}
+                      >
+                        <span className="flex items-center gap-2">
+                          {active ? (
+                            <FolderOpen size={17} />
+                          ) : (
+                            <Folder size={17} className="text-[#C73E1D]" />
+                          )}
+                          <span className="max-w-[110px] truncate">
+                            {category}
+                          </span>
+                        </span>
+                        {count}
+                      </button>
+                    );
+                  })}
+                </div>
+              </aside>
+
+              {/* MENU ITEMS */}
+              <div className="min-w-0 p-4">
+
+                <div className="mb-4 flex items-center justify-between rounded-xl bg-[#EFE3CC] p-3">
+                  <div className="flex items-center gap-2">
+                    <FolderOpen size={19} className="text-[#C73E1D]" />
+                    <div>
+                      <h4 className="text-sm font-bold">
+                        {selectedMenuCategory}
+                      </h4>
+                      <p className="text-xs text-gray-500">
+                        {selectedMenuCategory === "All Items"
+                          ? `${menuItems.length} menu items`
+                          : `${groupedMenu[selectedMenuCategory]?.length || 0} menu items`}
                       </p>
                     </div>
                   </div>
 
-                  {menuImagePreview && (
-                    <div className="flex items-center gap-3 rounded-xl bg-white p-3">
-                      <img
-                        src={menuImagePreview}
-                        alt="Menu item preview"
-                        className="h-20 w-20 rounded-lg object-cover"
-                      />
-                      <div className="min-w-0 flex-1 text-xs">
-                        <p className="font-semibold">Photo preview</p>
-                        <p className="mt-1 break-all opacity-60">
-                          {menuImageFile?.name || "Current menu photo"}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (menuImagePreview.startsWith("blob:")) {
-                            URL.revokeObjectURL(menuImagePreview);
-                          }
-                          setMenuImageFile(null);
-                          setMenuImagePreview("");
-                          setMenuForm({ ...menuForm, image_url: "" });
-                        }}
-                        className="rounded-lg bg-red-50 p-2 text-red-700"
-                        aria-label="Remove photo"
+                  <button
+                    type="button"
+                    onClick={() => {
+                      resetForms();
+                      setMenuModal("add");
+                    }}
+                    className="flex items-center gap-1 rounded-lg bg-[#C73E1D] px-3 py-2 text-xs font-semibold text-white hover:bg-[#A83217]"
+                  >
+                    <Plus size={15} />
+                    Add New
+                  </button>
+                </div>
+
+                <div className="space-y-3">
+                  {menuItems
+                    .filter(
+                      (item) =>
+                        selectedMenuCategory === "All Items" ||
+                        item.category === selectedMenuCategory
+                    )
+                    .map((item) => (
+                      <article
+                        key={item.id}
+                        className="rounded-xl border border-[#E8DDCC] p-3 transition hover:shadow-sm"
                       >
-                        <X size={16} />
-                      </button>
-                    </div>
-                  )}
-
-                  <textarea
-                    value={menuForm.description}
-                    onChange={(e) =>
-                      setMenuForm({
-                        ...menuForm,
-                        description: e.target.value,
-                      })
-                    }
-                    placeholder="Description"
-                    rows={2}
-                    className="w-full rounded-xl bg-white p-3 text-sm outline-none"
-                  />
-
-                  <label className="flex items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      checked={menuForm.is_available}
-                      onChange={(e) =>
-                        setMenuForm({
-                          ...menuForm,
-                          is_available: e.target.checked,
-                        })
-                      }
-                    />
-                    Available to students
-                  </label>
-
-                  <label className="flex items-center gap-2 text-sm font-medium">
-                    <input
-                      type="checkbox"
-                      checked={menuForm.is_popular_today}
-                      onChange={(e) =>
-                        setMenuForm({
-                          ...menuForm,
-                          is_popular_today: e.target.checked,
-                        })
-                      }
-                    />
-                    <Star size={16} className="text-[#C73E1D]" />
-                    Show in Popular Today
-                  </label>
-
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="submit"
-                      disabled={saving}
-                      className="flex items-center gap-2 rounded-xl bg-[#C73E1D] px-4 py-3 text-sm font-semibold text-white disabled:opacity-50"
-                    >
-                      {saving ? (
-                        <Loader2 size={16} className="animate-spin" />
-                      ) : (
-                        <Save size={16} />
-                      )}
-                      {editingId ? "Save Changes" : "Add Menu Item"}
-                    </button>
-
-                    {editingId && (
-                      <button
-                        type="button"
-                        onClick={resetForms}
-                        className="rounded-xl bg-white px-4 py-3 text-sm font-semibold"
-                      >
-                        Cancel
-                      </button>
-                    )}
-                  </div>
-                </form>
-
-                <div className="space-y-4">
-                  <div>
-                    <h3 className="font-bold">Existing Menu Items</h3>
-                    <p className="mt-1 text-xs opacity-60">
-                      Menu items are organized by category.
-                    </p>
-                  </div>
-
-                  {menuCategoryNames.map((category) => (
-                    <details
-                      key={category}
-                      open
-                      className="overflow-hidden rounded-xl border border-[#E8DDCC] bg-white"
-                    >
-                      <summary className="flex cursor-pointer list-none items-center justify-between bg-[#EFE3CC] p-4">
                         <div className="flex items-center gap-3">
-                          <Utensils size={18} className="text-[#C73E1D]" />
-                          <span className="font-bold">{category}</span>
-                          <span className="rounded-full bg-white px-2 py-1 text-xs font-semibold">
-                            {groupedMenu[category].length}
-                          </span>
-                        </div>
-                        <ChevronDown size={18} />
-                      </summary>
+                          {item.image_url ? (
+                            <img
+                              src={item.image_url}
+                              alt={item.name}
+                              className="h-16 w-16 shrink-0 rounded-xl object-cover"
+                            />
+                          ) : (
+                            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-[#EFE3CC]">
+                              <ImagePlus size={22} className="text-[#C73E1D]" />
+                            </div>
+                          )}
 
-                      <div className="space-y-3 p-3">
-                        {groupedMenu[category].map((item) => (
-                          <article
-                            key={item.id}
-                            className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#F9F5EF] p-4"
-                          >
-                            <div className="flex min-w-0 flex-1 items-center gap-3">
-                              {item.image_url ? (
-                                <img
-                                  src={item.image_url}
-                                  alt={item.name}
-                                  className="h-16 w-16 shrink-0 rounded-lg object-cover"
-                                />
-                              ) : (
-                                <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-[#EFE3CC]">
-                                  <ImagePlus size={22} />
-                                </div>
+                          <div className="min-w-0 flex-1">
+                            <h4 className="truncate text-sm font-bold">
+                              {item.name}
+                            </h4>
+                            <p className="text-sm font-bold text-[#C73E1D]">
+                              ₱{Number(item.price).toFixed(2)}
+                            </p>
+                            <div className="mt-1 flex flex-wrap gap-2">
+                              <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                item.is_available
+                                  ? "bg-green-50 text-green-700"
+                                  : "bg-red-50 text-red-700"
+                              }`}>
+                                {item.is_available ? "Available" : "Unavailable"}
+                              </span>
+
+                              {item.is_popular_today && (
+                                <span className="rounded-full bg-[#FFF0C2] px-2 py-0.5 text-[10px] font-semibold text-[#9A6500]">
+                                  ★ Popular Today
+                                </span>
                               )}
-
-                              <div className="min-w-0">
-                                <h4 className="font-semibold">{item.name}</h4>
-                                <p className="text-xs opacity-60">
-                                  ₱{Number(item.price).toFixed(2)}
-                                </p>
-                                <p className="mt-1 text-xs">
-                                  {item.is_available ? "Available" : "Unavailable"}
-                                </p>
-                                {item.is_popular_today && (
-                                  <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-[#FFF0C2] px-2 py-1 text-[10px] font-semibold">
-                                    <Star size={11} fill="currentColor" />
-                                    Popular Today
-                                  </span>
-                                )}
-                              </div>
                             </div>
+                          </div>
+                        </div>
 
-                            <div className="flex flex-wrap gap-2">
-                              <button
-                                type="button"
-                                title="Toggle availability"
-                                onClick={() => void toggleMenuAvailability(item)}
-                                className="rounded-lg bg-[#EFE3CC] p-2"
-                              >
-                                {item.is_available ? (
-                                  <Eye size={17} />
-                                ) : (
-                                  <EyeOff size={17} />
-                                )}
-                              </button>
+                        <div className="mt-3 flex justify-end gap-2 border-t border-[#F0E8DC] pt-3">
+                          <button
+                            type="button"
+                            title="Toggle availability"
+                            onClick={() => void toggleMenuAvailability(item)}
+                            className="rounded-lg bg-[#F0E8DC] p-2"
+                          >
+                            {item.is_available ? (
+                              <Eye size={16} />
+                            ) : (
+                              <EyeOff size={16} />
+                            )}
+                          </button>
 
-                              <button
-                                type="button"
-                                title={
-                                  item.is_popular_today
-                                    ? "Remove from Popular Today"
-                                    : "Add to Popular Today"
-                                }
-                                onClick={() => void togglePopularToday(item)}
-                                className={`rounded-lg p-2 ${
-                                  item.is_popular_today
-                                    ? "bg-[#FFF0C2] text-[#9A6500]"
-                                    : "bg-[#EFE3CC]"
-                                }`}
-                              >
-                                <Star
-                                  size={17}
-                                  fill={
-                                    item.is_popular_today
-                                      ? "currentColor"
-                                      : "none"
-                                  }
-                                />
-                              </button>
+                          <button
+                            type="button"
+                            title="Toggle Popular Today"
+                            onClick={() => void togglePopularToday(item)}
+                            className="rounded-lg bg-[#FFF0C2] p-2 text-[#9A6500]"
+                          >
+                            <Star
+                              size={16}
+                              fill={item.is_popular_today ? "currentColor" : "none"}
+                            />
+                          </button>
 
-                              <button
-                                type="button"
-                                title="Edit"
-                                onClick={() => editMenuItem(item)}
-                                className="rounded-lg bg-[#EFE3CC] p-2"
-                              >
-                                <Pencil size={17} />
-                              </button>
+                          <button
+                            type="button"
+                            title="Edit"
+                            onClick={() => {
+                              editMenuItem(item);
+                              setSelectedMenuCategory(item.category);
+                              setMenuModal("add");
+                            }}
+                            className="rounded-lg bg-[#F0E8DC] p-2"
+                          >
+                            <Pencil size={16} />
+                          </button>
 
-                              <button
-                                type="button"
-                                title="Delete"
-                                onClick={() => deleteMenuItem(item)}
-                                className="rounded-lg bg-red-50 p-2 text-red-700"
-                              >
-                                <Trash2 size={17} />
-                              </button>
-                            </div>
-                          </article>
-                        ))}
-                      </div>
-                    </details>
-                  ))}
+                          <button
+                            type="button"
+                            title="Delete"
+                            onClick={() => deleteMenuItem(item)}
+                            className="rounded-lg bg-red-50 p-2 text-red-700"
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </div>
+                      </article>
+                    ))}
 
-                  {menuItems.length === 0 && (
-                    <p className="rounded-xl bg-white py-6 text-center text-sm opacity-60">
-                      No menu items found. Add your first menu item above.
-                    </p>
+                  {menuItems.filter(
+                    (item) =>
+                      selectedMenuCategory === "All Items" ||
+                      item.category === selectedMenuCategory
+                  ).length === 0 && (
+                    <div className="rounded-xl border border-dashed border-[#E8DDCC] py-12 text-center">
+                      <FolderOpen
+                        size={35}
+                        className="mx-auto mb-3 text-[#C73E1D]"
+                      />
+                      <p className="text-sm font-bold">
+                        No menu items found
+                      </p>
+                      <p className="mt-1 text-xs text-gray-500">
+                        This category is currently empty.
+                      </p>
+                    </div>
                   )}
                 </div>
               </div>
-            )}
+            </div>
+          </div>
+
+        </div>
+      </div>
+    )}
+
+  </div>
+)}
+
 
             {/* ================================== */}
             {/* REWARDS MANAGEMENT */}

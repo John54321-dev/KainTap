@@ -51,6 +51,12 @@ function normalizeStudentId(value) {
 // POST /api/student-verification/verify
 // ==========================================
 
+
+// ==========================================
+// AUTOMATIC STUDENT REGISTRATION / LOGIN
+// POST /api/student-verification/verify
+// ==========================================
+
 router.post('/verify', verificationLimiter, async (req, res) => {
   try {
     const normalizedId = normalizeStudentId(
@@ -64,8 +70,8 @@ router.post('/verify', verificationLimiter, async (req, res) => {
       });
     }
 
-    // Find an existing student.
-    const { data: student, error: lookupError } = await supabase
+    // 1. Check whether the student already exists.
+    let { data: student, error: lookupError } = await supabase
       .from('students')
       .select('id, student_id, full_name, is_active')
       .eq('student_id', normalizedId)
@@ -80,14 +86,59 @@ router.post('/verify', verificationLimiter, async (req, res) => {
       });
     }
 
-    // Do not automatically register unknown students.
+    let isNewStudent = false;
+
+    // 2. Automatically register a new student.
     if (!student) {
-      return res.status(404).json({
-        valid: false,
-        message: 'Student ID was not found. Please contact the administrator.',
-      });
+      const { data: newStudent, error: insertError } =
+        await supabase
+          .from('students')
+          .insert({
+            student_id: normalizedId,
+            is_active: true,
+          })
+          .select('id, student_id, full_name, is_active')
+          .single();
+
+      if (insertError) {
+        // Another request may have registered the same ID.
+        // Retrieve the existing record instead of creating a duplicate.
+        if (insertError.code === '23505') {
+          const { data: existingStudent, error: retryError } =
+            await supabase
+              .from('students')
+              .select('id, student_id, full_name, is_active')
+              .eq('student_id', normalizedId)
+              .maybeSingle();
+
+          if (retryError || !existingStudent) {
+            console.error(
+              'DUPLICATE STUDENT LOOKUP ERROR:',
+              retryError
+            );
+
+            return res.status(500).json({
+              valid: false,
+              message: 'Unable to retrieve student account.',
+            });
+          }
+
+          student = existingStudent;
+        } else {
+          console.error('STUDENT REGISTRATION ERROR:', insertError);
+
+          return res.status(500).json({
+            valid: false,
+            message: 'Unable to register student. Please try again.',
+          });
+        }
+      } else {
+        student = newStudent;
+        isNewStudent = true;
+      }
     }
 
+    // 3. Check whether the account is active.
     if (student.is_active !== true) {
       return res.status(403).json({
         valid: false,
@@ -95,7 +146,7 @@ router.post('/verify', verificationLimiter, async (req, res) => {
       });
     }
 
-    // Login history is optional.
+    // 4. Save login history (optional).
     const { error: loginError } = await supabase
       .from('student_logins')
       .insert({
@@ -109,9 +160,13 @@ router.post('/verify', verificationLimiter, async (req, res) => {
       );
     }
 
+    // 5. Return successful login.
     return res.status(200).json({
       valid: true,
-      message: 'Student verified successfully.',
+      created: isNewStudent,
+      message: isNewStudent
+        ? 'Student registered successfully!'
+        : 'Student login successful!',
       student: {
         id: student.id,
         studentId: student.student_id,
