@@ -1,11 +1,10 @@
-
 import { useEffect, useMemo, useState } from "react";
 import {
   Home, LayoutGrid, ShoppingCart, Star, Search, ShoppingBag,
   PlusCircle, Utensils, CakeSlice, Drumstick, Soup, CupSoda,
   X, Minus, Plus, Trash2, UserRound, ChevronRight, Pizza,
   Gift, Salad, CheckCircle2, Loader2, Megaphone, Receipt,
-  Bell, History, Clock, RefreshCw, LogOut,
+  Bell, History, Clock, RefreshCw, LogOut, Lock,
 } from "lucide-react";
 
 import {
@@ -52,8 +51,18 @@ type Reward = {
   name: string;
   description: string;
   points: number;
+  imageUrl?: string;
   icon: "drink" | "snack" | "meal";
   background: string;
+};
+
+type RewardRedemption = {
+  id: string;
+  voucher_code: string;
+  reward_name: string;
+  points_spent: number;
+  status: "pending" | "claimed" | "cancelled";
+  created_at: string;
 };
 
 type Order = {
@@ -129,6 +138,39 @@ function RewardIcon({ type }: { type: Reward["icon"] }) {
   if (type === "drink") return <CupSoda size={28} />;
   if (type === "snack") return <Salad size={28} />;
   return <Soup size={28} />;
+}
+
+function RewardImage({
+  reward,
+  onImageClick,
+}: {
+  reward: Reward;
+  onImageClick?: (url: string, name: string) => void;
+}) {
+  const [imageFailed, setImageFailed] = useState(false);
+
+  if (reward.imageUrl && !imageFailed) {
+    return (
+      <button
+        type="button"
+        onClick={() => onImageClick?.(reward.imageUrl!, reward.name)}
+        className="group relative block h-[140px] w-full cursor-zoom-in overflow-hidden rounded-[15px] bg-white"
+      >
+        <img
+          src={reward.imageUrl}
+          alt={reward.name}
+          className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+          onError={() => setImageFailed(true)}
+        />
+      </button>
+    );
+  }
+
+  return (
+    <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-white">
+      <RewardIcon type={reward.icon} />
+    </div>
+  );
 }
 
 function getStudentInitials(fullName: string): string {
@@ -221,6 +263,21 @@ export default function KainTapDashboard({
 
   const [points, setPoints] = useState(0);
   const [pointsLoading, setPointsLoading] = useState(true);
+
+  const [redemptions, setRedemptions] = useState<RewardRedemption[]>([]);
+  const [redeemingId, setRedeemingId] = useState<number | null>(null);
+  const [confirmReward, setConfirmReward] = useState<Reward | null>(null);
+
+  const [hasRedemptionPin, setHasRedemptionPin] = useState<boolean | null>(null);
+  const [pinInput, setPinInput] = useState("");
+  const [pinError, setPinError] = useState("");
+
+  const [pinSetupModalOpen, setPinSetupModalOpen] = useState(false);
+  const [pendingRewardAfterPin, setPendingRewardAfterPin] = useState<Reward | null>(null);
+  const [currentPinDraft, setCurrentPinDraft] = useState("");
+  const [newPinDraft, setNewPinDraft] = useState("");
+  const [confirmPinDraft, setConfirmPinDraft] = useState("");
+  const [savingPin, setSavingPin] = useState(false);
 
   const [orders, setOrders] = useState<Order[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
@@ -437,6 +494,7 @@ export default function KainTapDashboard({
                 name: String(item.name || "Unnamed Reward"),
                 description: String(item.description || ""),
                 points: Number(item.points_cost || 0),
+                imageUrl: item.image_url || item.imageUrl || "",
                 icon,
                 background: backgrounds[index % backgrounds.length],
               };
@@ -572,6 +630,179 @@ export default function KainTapDashboard({
     }
   };
 
+  // Load student reward vouchers.
+  const loadRedemptions = async () => {
+    if (!studentId) {
+      setRedemptions([]);
+      return;
+    }
+
+    try {
+      const response = await fetch(
+        `${API_URL}/api/rewards/student/${studentId}`
+      );
+      const result = await response.json();
+
+      if (response.ok && result.success !== false) {
+        setRedemptions(Array.isArray(result.data) ? result.data : []);
+      }
+    } catch (error) {
+      console.error("REDEMPTIONS ERROR:", error);
+    }
+  };
+
+  // Check if student has already set up a redemption PIN.
+  const loadPinStatus = async () => {
+    if (!studentId) {
+      setHasRedemptionPin(null);
+      return;
+    }
+
+    try {
+      const response = await fetch(
+        `${API_URL}/api/rewards/pin-status/${studentId}`
+      );
+      const result = await response.json();
+
+      if (response.ok && result.success !== false) {
+        setHasRedemptionPin(Boolean(result.hasPin));
+      }
+    } catch (error) {
+      console.error("PIN STATUS ERROR:", error);
+    }
+  };
+
+  // Open PIN setup modal if no PIN exists yet, otherwise open PIN prompt to redeem.
+  const openRedeemFlow = (reward: Reward) => {
+    setPinInput("");
+    setPinError("");
+
+    if (hasRedemptionPin === false) {
+      setPendingRewardAfterPin(reward);
+      setCurrentPinDraft("");
+      setNewPinDraft("");
+      setConfirmPinDraft("");
+      setPinSetupModalOpen(true);
+      return;
+    }
+
+    setConfirmReward(reward);
+  };
+
+  // Save or update student redemption PIN.
+  const handleSavePin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPinError("");
+
+    if (!/^\d{4,6}$/.test(newPinDraft)) {
+      setPinError("PIN must be 4 to 6 digits.");
+      return;
+    }
+
+    if (newPinDraft !== confirmPinDraft) {
+      setPinError("PINs do not match.");
+      return;
+    }
+
+    if (savingPin) return;
+    setSavingPin(true);
+
+    try {
+      const response = await fetch(`${API_URL}/api/rewards/setup-pin`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          studentId,
+          pin: newPinDraft,
+          currentPin: hasRedemptionPin ? currentPinDraft : undefined,
+        }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok || result.success === false) {
+        throw new Error(result.message || "Unable to save Redemption PIN.");
+      }
+
+      setHasRedemptionPin(true);
+      setPinSetupModalOpen(false);
+      setCurrentPinDraft("");
+      setNewPinDraft("");
+      setConfirmPinDraft("");
+
+      if (pendingRewardAfterPin) {
+        const rewardToRedeem = pendingRewardAfterPin;
+        setPendingRewardAfterPin(null);
+        setPinInput("");
+        setConfirmReward(rewardToRedeem);
+      } else {
+        showNotice(result.message || "Redemption PIN saved!");
+      }
+    } catch (error) {
+      setPinError(
+        error instanceof Error ? error.message : "Unable to save PIN."
+      );
+    } finally {
+      setSavingPin(false);
+    }
+  };
+
+  // Redeem a reward for a Pending Claim voucher after PIN verification.
+  const handleRedeemReward = async (reward: Reward) => {
+    if (redeemingId || points < reward.points) return;
+
+    if (!/^\d{4,6}$/.test(pinInput)) {
+      setPinError("Enter your 4-to-6-digit Redemption PIN.");
+      return;
+    }
+
+    setRedeemingId(reward.id);
+    setPinError("");
+
+    try {
+      const response = await fetch(`${API_URL}/api/rewards/redeem`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          studentId,
+          rewardId: reward.id,
+          pin: pinInput,
+        }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok || result.success === false) {
+        if (result.code === "PIN_NOT_SET") {
+          setHasRedemptionPin(false);
+          setConfirmReward(null);
+          setPendingRewardAfterPin(reward);
+          setPinSetupModalOpen(true);
+          return;
+        }
+        throw new Error(result.message || "Unable to redeem reward.");
+      }
+
+      setConfirmReward(null);
+      setPinInput("");
+      await Promise.all([loadPoints(), loadRedemptions()]);
+
+      showNotice(
+        result.message ||
+          "Reward redeemed! Show your Pending Claim voucher at the cashier."
+      );
+    } catch (error) {
+      console.error("REDEEM ERROR:", error);
+      setPinError(
+        error instanceof Error
+          ? error.message
+          : "Something went wrong while redeeming this reward."
+      );
+    } finally {
+      setRedeemingId(null);
+    }
+  };
+
   // Load order history.
   const loadOrders = async () => {
     if (!studentId) {
@@ -605,10 +836,13 @@ export default function KainTapDashboard({
   // Initial load and automatic refresh.
   useEffect(() => {
     void loadPoints();
+    void loadRedemptions();
+    void loadPinStatus();
     void loadOrders();
 
     const interval = window.setInterval(() => {
       void loadPoints();
+      void loadRedemptions();
       void loadOrders();
     }, 10000);
 
@@ -774,7 +1008,11 @@ export default function KainTapDashboard({
     setNotificationOpen(false);
 
     if (name === "History") void loadOrders();
-    if (name === "Rewards") void loadPoints();
+    if (name === "Rewards") {
+      void loadPoints();
+      void loadRedemptions();
+      void loadPinStatus();
+    }
   };
 
   // Save student name through the backend service.
@@ -874,8 +1112,6 @@ export default function KainTapDashboard({
               </button>
             ))}
           </nav>
-
-          
 
           {/* LOGOUT BUTTON */}
           <button
@@ -1053,7 +1289,6 @@ export default function KainTapDashboard({
                   ))}
                 </div>
               </div>
-
 
               <div className="mt-5 grid gap-3 sm:grid-cols-2">
                 <div className="rounded-[17px] bg-[#D3E5CC] p-4">
@@ -1388,40 +1623,84 @@ export default function KainTapDashboard({
                 <p className="mt-2 text-3xl font-bold">
                   {pointsLoading ? "Loading..." : `${points} pts`}
                 </p>
-                <button
-                  onClick={() => void loadPoints()}
-                  className="mt-3 flex items-center gap-2 text-xs font-semibold"
-                >
-                  <RefreshCw size={14} />
-                  Refresh points
-                </button>
+                <div className="mt-3 flex flex-wrap items-center gap-4">
+                  <button
+                    onClick={() => {
+                      void loadPoints();
+                      void loadRedemptions();
+                    }}
+                    className="flex items-center gap-2 text-xs font-semibold"
+                  >
+                    <RefreshCw size={14} />
+                    Refresh points
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPendingRewardAfterPin(null);
+                      setPinError("");
+                      setCurrentPinDraft("");
+                      setNewPinDraft("");
+                      setConfirmPinDraft("");
+                      setPinSetupModalOpen(true);
+                    }}
+                    className="flex items-center gap-1.5 rounded-lg bg-white/80 px-3 py-1.5 text-xs font-semibold text-[#C73E1D] hover:bg-white"
+                  >
+                    <Lock size={13} />
+                    {hasRedemptionPin ? "Change Redemption PIN" : "Set Up Redemption PIN"}
+                  </button>
+                </div>
               </div>
 
               <div className="mt-7">
                 <h2 className="text-xl font-semibold">Available Rewards</h2>
 
                 <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                  {rewards.map((reward) => (
-                    <article
-                      key={reward.id}
-                      className={`rounded-[20px] ${reward.background} p-4`}
-                    >
-                      <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-white">
-                        <RewardIcon type={reward.icon} />
-                      </div>
-                      <h3 className="mt-3 text-center text-sm font-semibold">
-                        {reward.name}
-                      </h3>
-                      {reward.description && (
-                        <p className="mt-2 text-center text-xs opacity-70">
-                          {reward.description}
-                        </p>
-                      )}
-                      <div className="mt-4 text-center text-sm font-bold">
-                        {reward.points} pts
-                      </div>
-                    </article>
-                  ))}
+                  {rewards.map((reward) => {
+                    const canRedeem = points >= reward.points;
+                    const isRedeeming = redeemingId === reward.id;
+
+                    return (
+                      <article
+                        key={reward.id}
+                        className={`flex flex-col rounded-[20px] ${reward.background} p-4`}
+                      >
+                        <RewardImage
+                          reward={reward}
+                          onImageClick={(url, name) => setSelectedImage({ url, name })}
+                        />
+                        <h3 className="mt-3 text-center text-sm font-semibold">
+                          {reward.name}
+                        </h3>
+                        {reward.description && (
+                          <p className="mt-2 text-center text-xs opacity-70">
+                            {reward.description}
+                          </p>
+                        )}
+                        <div className="mt-4 text-center text-sm font-bold">
+                          {reward.points} pts
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={!canRedeem || Boolean(redeemingId)}
+                          onClick={() => openRedeemFlow(reward)}
+                          className={`mt-3 w-full rounded-xl px-4 py-2.5 text-xs font-semibold transition ${
+                            canRedeem
+                              ? "bg-[#C73E1D] text-white hover:bg-[#A83218]"
+                              : "cursor-not-allowed bg-black/10 text-[#2D2A26]/50"
+                          }`}
+                        >
+                          {isRedeeming
+                            ? "Redeeming..."
+                            : canRedeem
+                            ? "Redeem Reward"
+                            : `Need ${reward.points - points} more pts`}
+                        </button>
+                      </article>
+                    );
+                  })}
 
                   {rewards.length === 0 && (
                     <p className="col-span-full rounded-xl bg-[#EFE3CC] p-5 text-center text-sm opacity-60">
@@ -1430,6 +1709,54 @@ export default function KainTapDashboard({
                   )}
                 </div>
               </div>
+
+              {/* MY REWARD VOUCHERS */}
+              {redemptions.length > 0 && (
+                <div className="mt-8">
+                  <h2 className="text-xl font-semibold">My Reward Vouchers</h2>
+                  <p className="mt-1 text-xs opacity-60">
+                    Show your Pending Claim voucher code to the cashier to receive your reward.
+                  </p>
+
+                  <div className="mt-4 space-y-3">
+                    {redemptions.map((voucher) => (
+                      <div
+                        key={voucher.id}
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#EFEADE] p-4"
+                      >
+                        <div>
+                          <span className="rounded-lg bg-white px-2.5 py-1 font-mono text-xs font-bold text-[#C73E1D]">
+                            {voucher.voucher_code}
+                          </span>
+                          <h3 className="mt-2 text-sm font-bold">
+                            {voucher.reward_name}
+                          </h3>
+                          <p className="text-xs opacity-60">
+                            {voucher.points_spent} pts ·{" "}
+                            {new Date(voucher.created_at).toLocaleString()}
+                          </p>
+                        </div>
+
+                        <span
+                          className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
+                            voucher.status === "claimed"
+                              ? "bg-green-100 text-green-700"
+                              : voucher.status === "cancelled"
+                              ? "bg-red-100 text-red-700"
+                              : "bg-yellow-100 text-yellow-800"
+                          }`}
+                        >
+                          {voucher.status === "pending"
+                            ? "Pending Claim"
+                            : voucher.status === "claimed"
+                            ? "Claimed"
+                            : "Cancelled"}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div className="mt-7 rounded-[18px] bg-[#EFEADE] p-4">
                 <div className="flex items-center gap-2">
@@ -1819,6 +2146,224 @@ export default function KainTapDashboard({
           )}
         </aside>
       </div>
+
+      {/* REDEEM REWARD + ENTER PIN MODAL */}
+      {confirmReward && (
+        <div
+          className="fixed inset-0 z-[130] flex items-center justify-center bg-[#2D2A26]/65 p-4 backdrop-blur-sm"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !redeemingId) {
+              setConfirmReward(null);
+              setPinInput("");
+              setPinError("");
+            }
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="redeem-reward-title"
+            className="w-full max-w-sm rounded-[24px] bg-[#F9F5EF] p-6 text-center shadow-2xl"
+          >
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#FFD5C6] text-[#C73E1D]">
+              <Lock size={30} />
+            </div>
+
+            <h2 id="redeem-reward-title" className="mt-4 text-xl font-bold">
+              Enter Redemption PIN
+            </h2>
+
+            <p className="mt-2 text-sm leading-6 opacity-75">
+              Redeeming <strong>{confirmReward.name}</strong> for{" "}
+              <strong>{confirmReward.points} pts</strong>.
+            </p>
+
+            <div className="mt-4 text-left">
+              <label className="mb-1.5 block text-xs font-semibold">
+                Your 4–6 Digit PIN
+              </label>
+              <input
+                type="password"
+                inputMode="numeric"
+                maxLength={6}
+                value={pinInput}
+                onChange={(e) => {
+                  setPinInput(e.target.value.replace(/\D/g, ""));
+                  setPinError("");
+                }}
+                placeholder="••••"
+                autoFocus
+                className="w-full rounded-xl border border-[#2D2A26]/20 bg-white px-4 py-3 text-center text-xl font-bold tracking-[0.4em] outline-none focus:border-[#C73E1D]"
+              />
+              {pinError && (
+                <p className="mt-2 text-xs font-semibold text-red-600">
+                  {pinError}
+                </p>
+              )}
+            </div>
+
+            <div className="mt-6 grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                disabled={Boolean(redeemingId)}
+                onClick={() => {
+                  setConfirmReward(null);
+                  setPinInput("");
+                  setPinError("");
+                }}
+                className="rounded-xl bg-[#EFE3CC] px-4 py-3 text-sm font-semibold disabled:opacity-50"
+              >
+                Cancel
+              </button>
+
+              <button
+                type="button"
+                disabled={Boolean(redeemingId) || pinInput.length < 4}
+                onClick={() => void handleRedeemReward(confirmReward)}
+                className="flex items-center justify-center gap-2 rounded-xl bg-[#C73E1D] px-4 py-3 text-sm font-semibold text-white disabled:opacity-50"
+              >
+                {redeemingId ? (
+                  <>
+                    <Loader2 size={16} className="animate-spin" />
+                    Verifying...
+                  </>
+                ) : (
+                  "Confirm Redeem"
+                )}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* SET UP / CHANGE REDEMPTION PIN MODAL */}
+      {pinSetupModalOpen && (
+        <div
+          className="fixed inset-0 z-[135] flex items-center justify-center bg-[#2D2A26]/65 p-4 backdrop-blur-sm"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !savingPin) {
+              setPinSetupModalOpen(false);
+              setPendingRewardAfterPin(null);
+              setPinError("");
+            }
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="setup-pin-title"
+            className="w-full max-w-sm rounded-[24px] bg-[#F9F5EF] p-6 shadow-2xl"
+          >
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#D3E5CC] text-[#2D2A26]">
+              <Lock size={30} />
+            </div>
+
+            <h2 id="setup-pin-title" className="mt-4 text-center text-xl font-bold">
+              {hasRedemptionPin ? "Change Redemption PIN" : "Set Up Redemption PIN"}
+            </h2>
+
+            <p className="mt-2 text-center text-xs leading-5 opacity-70">
+              {hasRedemptionPin
+                ? "Enter your current PIN and choose a new 4–6 digit PIN."
+                : "Create a 4–6 digit PIN to protect your reward points before redeeming."}
+            </p>
+
+            <form onSubmit={(e) => void handleSavePin(e)} className="mt-4 space-y-3">
+              {hasRedemptionPin && (
+                <div>
+                  <label className="mb-1 block text-xs font-semibold">
+                    Current PIN
+                  </label>
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={6}
+                    required
+                    value={currentPinDraft}
+                    onChange={(e) =>
+                      setCurrentPinDraft(e.target.value.replace(/\D/g, ""))
+                    }
+                    placeholder="••••"
+                    className="w-full rounded-xl border border-[#2D2A26]/15 bg-white px-4 py-2.5 text-center text-lg font-bold tracking-[0.35em] outline-none focus:border-[#C73E1D]"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold">
+                  New PIN (4–6 digits)
+                </label>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={6}
+                  required
+                  value={newPinDraft}
+                  onChange={(e) =>
+                    setNewPinDraft(e.target.value.replace(/\D/g, ""))
+                  }
+                  placeholder="••••"
+                  className="w-full rounded-xl border border-[#2D2A26]/15 bg-white px-4 py-2.5 text-center text-lg font-bold tracking-[0.35em] outline-none focus:border-[#C73E1D]"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold">
+                  Confirm New PIN
+                </label>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={6}
+                  required
+                  value={confirmPinDraft}
+                  onChange={(e) =>
+                    setConfirmPinDraft(e.target.value.replace(/\D/g, ""))
+                  }
+                  placeholder="••••"
+                  className="w-full rounded-xl border border-[#2D2A26]/15 bg-white px-4 py-2.5 text-center text-lg font-bold tracking-[0.35em] outline-none focus:border-[#C73E1D]"
+                />
+              </div>
+
+              {pinError && (
+                <p className="text-center text-xs font-semibold text-red-600">
+                  {pinError}
+                </p>
+              )}
+
+              <div className="grid grid-cols-2 gap-3 pt-2">
+                <button
+                  type="button"
+                  disabled={savingPin}
+                  onClick={() => {
+                    setPinSetupModalOpen(false);
+                    setPendingRewardAfterPin(null);
+                    setPinError("");
+                  }}
+                  className="rounded-xl bg-[#EFE3CC] px-4 py-3 text-sm font-semibold disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+
+                <button
+                  type="submit"
+                  disabled={savingPin}
+                  className="flex items-center justify-center gap-2 rounded-xl bg-[#C73E1D] px-4 py-3 text-sm font-semibold text-white disabled:opacity-50"
+                >
+                  {savingPin ? (
+                    <>
+                      <Loader2 size={16} className="animate-spin" />
+                      Saving...
+                    </>
+                  ) : (
+                    "Save PIN"
+                  )}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
 
       {/* LOGOUT CONFIRMATION MODAL */}
       {showLogoutConfirm && (

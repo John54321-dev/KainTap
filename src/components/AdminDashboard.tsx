@@ -1,4 +1,3 @@
-
 import {
   useCallback,
   useEffect,
@@ -101,6 +100,19 @@ type PendingOrder = {
     quantity: number;
     line_total: number;
   }[];
+};
+
+type PendingVoucher = {
+  id: string;
+  voucher_code: string;
+  reward_name: string;
+  points_spent: number;
+  status: string;
+  created_at: string;
+  students: {
+    student_id: string;
+    full_name: string | null;
+  } | null;
 };
 
 type Section =
@@ -243,7 +255,11 @@ export default function AdminDashboard({
   const [selectedMenuCategory, setSelectedMenuCategory] =
   useState("All Items");
   const [pendingOrders, setPendingOrders] = useState<PendingOrder[]>([]);
+  const [pendingVouchers, setPendingVouchers] = useState<PendingVoucher[]>([]);
   const [confirmingOrderId, setConfirmingOrderId] = useState<string | null>(
+    null
+  );
+  const [confirmingVoucherId, setConfirmingVoucherId] = useState<string | null>(
     null
   );
 
@@ -355,18 +371,21 @@ export default function AdminDashboard({
           announcementResult,
           contentResult,
           orderResult,
+          voucherResult,
         ] = await Promise.all([
           request<MenuItem[]>("/api/admin/menu-items"),
           request<Reward[]>("/api/admin/rewards"),
           request<Announcement[]>("/api/admin/announcements"),
           request<DashboardContent>("/api/admin/dashboard-content"),
           request<PendingOrder[]>("/api/admin/orders/pending"),
+          request<PendingVoucher[]>("/api/rewards/admin/pending"),
         ]);
 
         setMenuItems(menuResult.data || []);
         setRewards(rewardResult.data || []);
         setAnnouncements(announcementResult.data || []);
         setPendingOrders(orderResult.data || []);
+        setPendingVouchers(voucherResult.data || []);
 
         setDashboardContent({
           ...emptyDashboardContent,
@@ -967,8 +986,48 @@ export default function AdminDashboard({
   };
 
   // ==========================================
+  // CONFIRM REWARD VOUCHER CLAIM
+  // ==========================================
+
+  const confirmRewardVoucher = (voucher: PendingVoucher) => {
+    if (confirmingVoucherId) return;
+
+    const studentName =
+      voucher.students?.full_name ||
+      voucher.students?.student_id ||
+      "Unknown student";
+
+    openConfirmation(
+      "Confirm Reward Claim?",
+      `Voucher Code: ${voucher.voucher_code}\nStudent: ${studentName}\nReward: ${voucher.reward_name}\nPoints Spent: ${voucher.points_spent} pts\n\nPlease make sure you have handed the reward item to the student before confirming.`,
+      "Confirm Claim",
+      async () => {
+        setConfirmingVoucherId(voucher.id);
+        setError("");
+        setNotice("");
+
+        try {
+          await request(`/api/rewards/admin/${voucher.id}/confirm`, {
+            method: "POST",
+          });
+
+          setNotice(
+            `Voucher ${voucher.voucher_code} (${voucher.reward_name}) confirmed for ${studentName}.`
+          );
+
+          await loadData(false);
+        } finally {
+          setConfirmingVoucherId(null);
+        }
+      }
+    );
+  };
+
+  // ==========================================
   // NAVIGATION
   // ==========================================
+
+  const pendingTotalCount = pendingOrders.length + pendingVouchers.length;
 
   const nav: {
     id: Section;
@@ -1077,9 +1136,9 @@ export default function AdminDashboard({
                   <Icon size={19} />
                   {label}
 
-                  {id === "checkouts" && pendingOrders.length > 0 && (
+                  {id === "checkouts" && pendingTotalCount > 0 && (
                     <span className="ml-auto rounded-full bg-[#F6CC5E] px-2 py-1 text-xs font-bold text-[#2D2A26]">
-                      {pendingOrders.length}
+                      {pendingTotalCount}
                     </span>
                   )}
                 </button>
@@ -1262,7 +1321,7 @@ export default function AdminDashboard({
                       },
                       {
                         label: "Pending Checkouts",
-                        count: pendingOrders.length,
+                        count: pendingTotalCount,
                         icon: ClipboardCheck,
                         target: "checkouts" as Section,
                       },
@@ -1456,6 +1515,112 @@ export default function AdminDashboard({
                     })}
                   </div>
                 )}
+
+                {/* PENDING REWARD VOUCHERS */}
+                <div className="space-y-4 pt-4">
+                  <div className="rounded-2xl bg-[#F0E8DC] p-4">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <h3 className="font-bold">
+                          Pending Reward Vouchers
+                        </h3>
+                        <p className="mt-1 text-xs opacity-60">
+                          Verify student voucher codes and confirm reward claims at the cashier.
+                        </p>
+                      </div>
+
+                      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white">
+                        <Gift className="text-[#C73E1D]" />
+                      </div>
+                    </div>
+
+                    <p className="mt-4 text-2xl font-bold">
+                      {pendingVouchers.length}
+                    </p>
+                    <p className="text-xs opacity-60">
+                      Pending voucher{pendingVouchers.length === 1 ? "" : "s"}
+                    </p>
+                  </div>
+
+                  {pendingVouchers.length === 0 ? (
+                    <div className="rounded-2xl bg-white px-4 py-10 text-center">
+                      <Gift
+                        size={38}
+                        className="mx-auto text-[#C73E1D] opacity-60"
+                      />
+                      <h3 className="mt-3 font-bold">
+                        No Pending Reward Vouchers
+                      </h3>
+                      <p className="mt-1 text-sm opacity-60">
+                        Redeemed student reward vouchers will appear here.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      {pendingVouchers.map((voucher) => {
+                        const studentName =
+                          voucher.students?.full_name || "Student";
+                        const studentId =
+                          voucher.students?.student_id || "Unavailable";
+                        const isConfirming =
+                          confirmingVoucherId === voucher.id;
+
+                        return (
+                          <article
+                            key={voucher.id}
+                            className="rounded-2xl border border-[#E8DDCC] bg-white p-4 sm:p-5"
+                          >
+                            <div className="flex flex-wrap items-start justify-between gap-3">
+                              <div>
+                                <span className="inline-block rounded-lg bg-[#FFF0C2] px-3 py-1 font-mono text-xs font-bold text-[#8A6100]">
+                                  {voucher.voucher_code}
+                                </span>
+                                <h4 className="mt-2 font-bold">
+                                  {voucher.reward_name}
+                                </h4>
+                                <p className="mt-1 text-xs opacity-60">
+                                  Student: {studentName} (ID: {studentId})
+                                </p>
+                                <p className="mt-1 text-xs opacity-50">
+                                  {new Date(voucher.created_at).toLocaleString()}
+                                </p>
+                              </div>
+
+                              <div className="text-left sm:text-right">
+                                <p className="text-xs opacity-60">Points Redeemed</p>
+                                <p className="text-xl font-bold text-[#C73E1D]">
+                                  {voucher.points_spent} pts
+                                </p>
+                                <span className="mt-2 inline-flex rounded-full bg-[#FFF0C2] px-3 py-1 text-xs font-semibold text-[#8A6100]">
+                                  Pending Claim
+                                </span>
+                              </div>
+                            </div>
+
+                            <button
+                              type="button"
+                              disabled={Boolean(confirmingVoucherId)}
+                              onClick={() => confirmRewardVoucher(voucher)}
+                              className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[#C73E1D] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#A83218] disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              {isConfirming ? (
+                                <>
+                                  <Loader2 size={18} className="animate-spin" />
+                                  Confirming Claim...
+                                </>
+                              ) : (
+                                <>
+                                  <CheckCircle2 size={18} />
+                                  Confirm Reward Claim
+                                </>
+                              )}
+                            </button>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               </div>
             )}
 

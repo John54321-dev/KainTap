@@ -6,6 +6,7 @@ import studentVerificationRoutes from './routes/studentVerification.js';
 import adminRoutes from './routes/admin.js';
 import contentRoutes from './routes/content.js';
 import studentOrderRoutes from './routes/student-orders.js';
+import rewardsRoutes from './routes/rewards.js';
 // ==========================================
 // EXPRESS APP
 // ==========================================
@@ -41,7 +42,7 @@ app.get('/', (req, res) => {
 });
 
 // ==========================================
-// STUDENT VERIFICATION ROUTE
+// ROUTES
 // ==========================================
 
 app.use(
@@ -51,6 +52,8 @@ app.use(
 app.use('/api/student-orders', studentOrderRoutes);
 app.use('/api/content', contentRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/rewards', rewardsRoutes);
+
 app.get('/api/test-supabase', async (req, res) => {
   try {
     const { data, error } = await supabase
