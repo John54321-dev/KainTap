@@ -251,9 +251,14 @@ export default function AdminDashboard({
   const [menuModal, setMenuModal] = useState<
   "add" | "existing" | null
 >(null);
+  const [rewardModal, setRewardModal] = useState<
+    "add" | "existing" | null
+  >(null);
   const [section, setSection] = useState<Section>("home");
   const [selectedMenuCategory, setSelectedMenuCategory] =
   useState("All Items");
+  const [selectedRewardCategory, setSelectedRewardCategory] =
+    useState("All Items");
   const [pendingOrders, setPendingOrders] = useState<PendingOrder[]>([]);
   const [pendingVouchers, setPendingVouchers] = useState<PendingVoucher[]>([]);
   const [confirmingOrderId, setConfirmingOrderId] = useState<string | null>(
@@ -767,6 +772,7 @@ export default function AdminDashboard({
       );
 
       resetForms();
+      setRewardModal(null);
       await loadData(false);
     } catch (err) {
       setError(getErrorMessage(err, "Unable to save reward."));
@@ -790,6 +796,7 @@ export default function AdminDashboard({
 
     setRewardImageFile(null);
     setRewardImagePreview(reward.image_url || "");
+    setRewardModal("add");
 
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -2245,287 +2252,262 @@ export default function AdminDashboard({
             {/* ================================== */}
 
             {!loading && section === "rewards" && (
-              <div className="space-y-5">
-                <form
-                  onSubmit={saveReward}
-                  className="space-y-3 rounded-2xl bg-[#F0E8DC] p-4"
-                >
-                  <h3 className="font-bold">
-                    {editingId ? "Edit Reward" : "Add Reward"}
-                  </h3>
+  <div className="space-y-5">
+    <div className="rounded-2xl border border-[#E8DDCC] bg-white p-5 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold">Rewards Management</h2>
+          <p className="mt-1 text-sm text-gray-500">Add new rewards or manage the rewards available to students.</p>
+        </div>
+        <div className="rounded-xl bg-[#F9F5EF] px-4 py-2 text-center">
+          <p className="text-xl font-bold text-[#C73E1D]">{rewards.length}</p>
+          <p className="text-xs text-gray-500">Total Rewards</p>
+        </div>
+      </div>
+    </div>
 
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <input
-                      required
-                      value={rewardForm.name}
-                      onChange={(e) =>
-                        setRewardForm({ ...rewardForm, name: e.target.value })
-                      }
-                      placeholder="Reward name"
-                      className="rounded-xl bg-white p-3 text-sm outline-none"
-                    />
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <button type="button" onClick={() => { resetForms(); setRewardModal("add"); }}
+        className="group flex items-center gap-4 rounded-2xl border border-[#E8DDCC] bg-white p-5 text-left shadow-sm transition hover:-translate-y-1 hover:border-[#C73E1D] hover:shadow-md">
+        <div className="rounded-2xl bg-[#F9E5DD] p-4 transition group-hover:bg-[#F5D7CC]">
+          <PlusCircle size={30} className="text-[#C73E1D]" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <h3 className="font-bold text-[#2D2A26]">Add Reward</h3>
+          <p className="mt-1 text-xs text-gray-500">Create a new reward for students to redeem.</p>
+        </div>
+        <ChevronRight size={20} className="text-gray-400" />
+      </button>
 
-                    <input
-                      required
-                      type="number"
-                      min="1"
-                      step="1"
-                      value={rewardForm.points_cost}
-                      onChange={(e) =>
-                        setRewardForm({
-                          ...rewardForm,
-                          points_cost: e.target.value,
-                        })
-                      }
-                      placeholder="Points required"
-                      className="rounded-xl bg-white p-3 text-sm outline-none"
-                    />
+      <button type="button" onClick={() => setRewardModal("existing")}
+        className="group flex items-center gap-4 rounded-2xl border border-[#E8DDCC] bg-white p-5 text-left shadow-sm transition hover:-translate-y-1 hover:border-[#C73E1D] hover:shadow-md">
+        <div className="rounded-2xl bg-[#EFE3CC] p-4 transition group-hover:bg-[#E5D5B9]">
+          <FolderOpen size={30} className="text-[#C73E1D]" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <h3 className="font-bold text-[#2D2A26]">Existing Rewards</h3>
+          <p className="mt-1 text-xs text-gray-500">Browse, edit, and manage existing rewards.</p>
+        </div>
+        <ChevronRight size={20} className="text-gray-400" />
+      </button>
+    </div>
 
-                    <select
-                      required
-                      value={rewardForm.category}
-                      onChange={(e) =>
-                        setRewardForm({
-                          ...rewardForm,
-                          category: e.target.value,
-                        })
-                      }
-                      className="rounded-xl bg-white p-3 text-sm outline-none"
-                    >
-                      {!REWARD_CATEGORIES.includes(rewardForm.category) && (
-                        <option value={rewardForm.category}>
-                          {rewardForm.category}
-                        </option>
-                      )}
-                      {REWARD_CATEGORIES.map((category) => (
-                        <option key={category} value={category}>
-                          {category}
-                        </option>
-                      ))}
-                    </select>
+    {/* ADD / EDIT REWARD MODAL */}
+    {rewardModal === "add" && (
+      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-3 sm:p-5"
+        onMouseDown={(e) => { if (e.target === e.currentTarget && !saving) { setRewardModal(null); resetForms(); } }}>
+        <div className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+          <div className="flex items-center justify-between border-b border-[#E8DDCC] bg-[#F9F5EF] p-5">
+            <div className="flex items-center gap-3">
+              <div className="rounded-xl bg-[#F9E5DD] p-2"><Gift size={22} className="text-[#C73E1D]" /></div>
+              <div>
+                <h3 className="text-lg font-bold">{editingId ? "Edit Reward" : "Add Reward"}</h3>
+                <p className="text-xs text-gray-500">Enter your reward information.</p>
+              </div>
+            </div>
+            <button type="button" disabled={saving} onClick={() => { setRewardModal(null); resetForms(); }}
+              className="rounded-lg p-2 hover:bg-[#EFE3CC] disabled:opacity-50" aria-label="Close reward form">
+              <X size={20} />
+            </button>
+          </div>
 
-                    <input
-                      value={rewardForm.icon}
-                      onChange={(e) =>
-                        setRewardForm({ ...rewardForm, icon: e.target.value })
-                      }
-                      placeholder="Icon name (e.g. gift)"
-                      className="rounded-xl bg-white p-3 text-sm outline-none"
-                    />
-                  </div>
+          <div className="overflow-y-auto p-5">
+            <form onSubmit={saveReward} className="space-y-4">
+              <div>
+                <label className="mb-1.5 block text-sm font-semibold">Reward Name</label>
+                <input required value={rewardForm.name}
+                  onChange={(e) => setRewardForm({ ...rewardForm, name: e.target.value })}
+                  placeholder="Enter reward name"
+                  className="w-full rounded-xl border border-[#E8DDCC] bg-[#F9F5EF] p-3 text-sm outline-none focus:border-[#C73E1D]" />
+              </div>
 
-                  <div className="rounded-xl bg-white p-3">
-                    <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
-                      <ImagePlus size={18} className="text-[#C73E1D]" />
-                      Upload reward photo
-                      <input
-                        type="file"
-                        accept="image/*"
-                        className="sr-only"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0] || null;
+              <div>
+                <label className="mb-1.5 block text-sm font-semibold">Points Required</label>
+                <input required type="number" min="1" step="1" value={rewardForm.points_cost}
+                  onChange={(e) => setRewardForm({ ...rewardForm, points_cost: e.target.value })}
+                  placeholder="Enter points required"
+                  className="w-full rounded-xl border border-[#E8DDCC] bg-[#F9F5EF] p-3 text-sm outline-none focus:border-[#C73E1D]" />
+              </div>
 
-                          if (file) {
-                            if (rewardImagePreview.startsWith("blob:")) {
-                              URL.revokeObjectURL(rewardImagePreview);
-                            }
+              <div>
+                <label className="mb-1.5 block text-sm font-semibold">Category</label>
+                <select required value={rewardForm.category}
+                  onChange={(e) => setRewardForm({ ...rewardForm, category: e.target.value })}
+                  className="w-full rounded-xl border border-[#E8DDCC] bg-[#F9F5EF] p-3 text-sm outline-none focus:border-[#C73E1D]">
+                  {!REWARD_CATEGORIES.includes(rewardForm.category) && <option value={rewardForm.category}>{rewardForm.category}</option>}
+                  {REWARD_CATEGORIES.map((category) => <option key={category} value={category}>{category}</option>)}
+                </select>
+              </div>
 
-                            setRewardImageFile(file);
-                            setRewardImagePreview(URL.createObjectURL(file));
-                          }
-                        }}
-                      />
-                    </label>
-                    <p className="mt-1 text-xs opacity-50">
-                      JPG, PNG, or WebP · maximum 5 MB
-                    </p>
-                  </div>
+              <div>
+                <label className="mb-1.5 block text-sm font-semibold">Icon Name</label>
+                <input value={rewardForm.icon}
+                  onChange={(e) => setRewardForm({ ...rewardForm, icon: e.target.value })}
+                  placeholder="Icon name (e.g. gift)"
+                  className="w-full rounded-xl border border-[#E8DDCC] bg-[#F9F5EF] p-3 text-sm outline-none focus:border-[#C73E1D]" />
+              </div>
 
-                  {rewardImagePreview && (
-                    <div className="flex items-center gap-3 rounded-xl bg-white p-3">
-                      <img
-                        src={rewardImagePreview}
-                        alt="Reward preview"
-                        className="h-20 w-20 rounded-lg object-cover"
-                      />
-                      <div className="min-w-0 flex-1 text-xs">
-                        <p className="font-semibold">Reward photo preview</p>
-                        <p className="mt-1 break-all opacity-60">
-                          {rewardImageFile?.name || "Current reward photo"}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (rewardImagePreview.startsWith("blob:")) {
-                            URL.revokeObjectURL(rewardImagePreview);
-                          }
-                          setRewardImageFile(null);
-                          setRewardImagePreview("");
-                          setRewardForm({ ...rewardForm, image_url: "" });
-                        }}
-                        className="rounded-lg bg-red-50 p-2 text-red-700"
-                        aria-label="Remove reward photo"
-                      >
-                        <X size={16} />
-                      </button>
-                    </div>
-                  )}
-
-                  <textarea
-                    value={rewardForm.description}
-                    onChange={(e) =>
-                      setRewardForm({
-                        ...rewardForm,
-                        description: e.target.value,
-                      })
-                    }
-                    placeholder="Reward description"
-                    rows={2}
-                    className="w-full rounded-xl bg-white p-3 text-sm outline-none"
-                  />
-
-                  <label className="flex items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      checked={rewardForm.is_available}
-                      onChange={(e) =>
-                        setRewardForm({
-                          ...rewardForm,
-                          is_available: e.target.checked,
-                        })
-                      }
-                    />
-                    Available to students
+              <div>
+                <label className="mb-1.5 block text-sm font-semibold">Reward Photo</label>
+                <div className="rounded-xl border border-dashed border-[#D8C7AE] bg-[#F9F5EF] p-4">
+                  <label className="flex cursor-pointer items-center justify-center gap-2 text-sm font-semibold text-[#C73E1D]">
+                    <ImagePlus size={19} /> Upload Reward Photo
+                    <input type="file" accept="image/*" className="sr-only"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0] || null;
+                        if (!file) return;
+                        if (!file.type.startsWith("image/")) { setError("Please choose a valid image file."); e.target.value = ""; return; }
+                        if (file.size > 5 * 1024 * 1024) { setError("Image size must be 5 MB or less."); e.target.value = ""; return; }
+                        setError("");
+                        if (rewardImagePreview.startsWith("blob:")) URL.revokeObjectURL(rewardImagePreview);
+                        setRewardImageFile(file);
+                        setRewardImagePreview(URL.createObjectURL(file));
+                      }} />
                   </label>
+                  <p className="mt-2 text-center text-xs text-gray-400">JPG, PNG, or WebP · Maximum 5 MB</p>
+                </div>
+              </div>
 
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="submit"
-                      disabled={saving}
-                      className="flex items-center gap-2 rounded-xl bg-[#C73E1D] px-4 py-3 text-sm font-semibold text-white disabled:opacity-50"
-                    >
-                      {saving ? (
-                        <Loader2 size={16} className="animate-spin" />
-                      ) : (
-                        <Save size={16} />
-                      )}
-                      {editingId ? "Save Changes" : "Add Reward"}
-                    </button>
+              {rewardImagePreview && (
+                <div className="flex items-center gap-3 rounded-xl bg-[#F9F5EF] p-3">
+                  <img src={rewardImagePreview} alt="Reward photo preview" className="h-20 w-20 rounded-lg object-cover" />
+                  <div className="min-w-0 flex-1 text-xs">
+                    <p className="font-semibold">Photo Preview</p>
+                    <p className="mt-1 break-all text-gray-500">{rewardImageFile?.name || "Current reward photo"}</p>
+                  </div>
+                  <button type="button" onClick={() => {
+                    if (rewardImagePreview.startsWith("blob:")) URL.revokeObjectURL(rewardImagePreview);
+                    setRewardImageFile(null); setRewardImagePreview(""); setRewardForm({ ...rewardForm, image_url: "" });
+                  }} className="rounded-lg bg-red-50 p-2 text-red-700" aria-label="Remove reward photo"><X size={16} /></button>
+                </div>
+              )}
 
-                    {editingId && (
-                      <button
-                        type="button"
-                        onClick={resetForms}
-                        className="rounded-xl bg-white px-4 py-3 text-sm font-semibold"
-                      >
-                        Cancel
+              <div>
+                <label className="mb-1.5 block text-sm font-semibold">Description</label>
+                <textarea value={rewardForm.description}
+                  onChange={(e) => setRewardForm({ ...rewardForm, description: e.target.value })}
+                  placeholder="Enter reward description" rows={3}
+                  className="w-full rounded-xl border border-[#E8DDCC] bg-[#F9F5EF] p-3 text-sm outline-none focus:border-[#C73E1D]" />
+              </div>
+
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={rewardForm.is_available}
+                  onChange={(e) => setRewardForm({ ...rewardForm, is_available: e.target.checked })}
+                  className="h-4 w-4 accent-[#C73E1D]" />
+                Available to students
+              </label>
+
+              <div className="flex flex-wrap gap-2 border-t border-[#F0E8DC] pt-4">
+                <button type="submit" disabled={saving}
+                  className="flex items-center gap-2 rounded-xl bg-[#C73E1D] px-5 py-3 text-sm font-semibold text-white hover:bg-[#A83218] disabled:cursor-not-allowed disabled:opacity-50">
+                  {saving ? <Loader2 size={17} className="animate-spin" /> : <Save size={17} />}
+                  {saving ? "Saving..." : editingId ? "Save Changes" : "Add Reward"}
+                </button>
+                <button type="button" disabled={saving} onClick={() => { setRewardModal(null); resetForms(); }}
+                  className="rounded-xl bg-[#EFE3CC] px-5 py-3 text-sm font-semibold disabled:opacity-50">Cancel</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+    )}
+
+    {/* EXISTING REWARDS MODAL */}
+    {rewardModal === "existing" && (
+      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-3 sm:p-5"
+        onMouseDown={(e) => { if (e.target === e.currentTarget) setRewardModal(null); }}>
+        <div className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+          <div className="flex items-center justify-between border-b border-[#E8DDCC] bg-[#F9F5EF] p-5">
+            <div className="flex items-center gap-3">
+              <div className="rounded-xl bg-[#EFE3CC] p-2"><FolderOpen size={22} className="text-[#C73E1D]" /></div>
+              <div>
+                <h3 className="text-lg font-bold">Existing Rewards</h3>
+                <p className="text-xs text-gray-500">Browse and manage your student rewards.</p>
+              </div>
+            </div>
+            <button type="button" onClick={() => setRewardModal(null)} className="rounded-lg p-2 hover:bg-[#EFE3CC]" aria-label="Close existing rewards"><X size={20} /></button>
+          </div>
+
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <div className="grid grid-cols-1 sm:grid-cols-[190px_minmax(0,1fr)]">
+              <aside className="border-b border-[#E8DDCC] bg-[#F9F5EF] p-3 sm:border-b-0 sm:border-r">
+                <h4 className="mb-3 px-2 text-xs font-bold uppercase tracking-wider text-gray-400">Reward Categories</h4>
+                <div className="flex gap-2 overflow-x-auto pb-1 sm:flex-col sm:overflow-visible">
+                  <button type="button" onClick={() => setSelectedRewardCategory("All Items")}
+                    className={`flex shrink-0 items-center justify-between gap-2 rounded-xl p-3 text-xs font-semibold ${selectedRewardCategory === "All Items" ? "bg-[#C73E1D] text-white" : "bg-white hover:bg-[#EFE3CC]"}`}>
+                    <span className="flex items-center gap-2"><FolderOpen size={17} />All Items</span>{rewards.length}
+                  </button>
+                  {rewardCategoryNames.map((category) => {
+                    const count = groupedRewards[category]?.length || 0;
+                    const active = selectedRewardCategory === category;
+                    return (
+                      <button key={category} type="button" onClick={() => setSelectedRewardCategory(category)}
+                        className={`flex shrink-0 items-center justify-between gap-2 rounded-xl p-3 text-xs font-semibold ${active ? "bg-[#C73E1D] text-white" : "bg-white text-[#2D2A26] hover:bg-[#EFE3CC]"}`}>
+                        <span className="flex items-center gap-2">
+                          {active ? <FolderOpen size={17} /> : <Folder size={17} className="text-[#C73E1D]" />}
+                          <span className="max-w-[110px] truncate">{category}</span>
+                        </span>{count}
                       </button>
-                    )}
-                  </div>
-                </form>
+                    );
+                  })}
+                </div>
+              </aside>
 
-                <div className="space-y-4">
-                  <div>
-                    <h3 className="font-bold">Existing Rewards</h3>
-                    <p className="mt-1 text-xs opacity-60">
-                      Rewards are organized by category.
-                    </p>
+              <div className="min-w-0 p-4">
+                <div className="mb-4 flex items-center justify-between gap-3 rounded-xl bg-[#EFE3CC] p-3">
+                  <div className="flex items-center gap-2">
+                    <FolderOpen size={19} className="text-[#C73E1D]" />
+                    <div>
+                      <h4 className="text-sm font-bold">{selectedRewardCategory}</h4>
+                      <p className="text-xs text-gray-500">
+                        {selectedRewardCategory === "All Items" ? `${rewards.length} rewards` : `${groupedRewards[selectedRewardCategory]?.length || 0} rewards`}
+                      </p>
+                    </div>
                   </div>
+                  <button type="button" onClick={() => { resetForms(); setRewardModal("add"); }}
+                    className="flex items-center gap-1 rounded-lg bg-[#C73E1D] px-3 py-2 text-xs font-semibold text-white hover:bg-[#A83217]"><Plus size={15} />Add New</button>
+                </div>
 
-                  {rewardCategoryNames.map((category) => (
-                    <details
-                      key={category}
-                      open
-                      className="overflow-hidden rounded-xl border border-[#E8DDCC] bg-white"
-                    >
-                      <summary className="flex cursor-pointer list-none items-center justify-between bg-[#EFE3CC] p-4">
-                        <div className="flex items-center gap-3">
-                          <Gift size={18} className="text-[#C73E1D]" />
-                          <span className="font-bold">{category}</span>
-                          <span className="rounded-full bg-white px-2 py-1 text-xs font-semibold">
-                            {groupedRewards[category].length}
+                <div className="space-y-3">
+                  {rewards.filter((reward) => selectedRewardCategory === "All Items" || reward.category === selectedRewardCategory).map((reward) => (
+                    <article key={reward.id} className="rounded-xl border border-[#E8DDCC] p-3 transition hover:shadow-sm">
+                      <div className="flex items-center gap-3">
+                        {reward.image_url ? <img src={reward.image_url} alt={reward.name} className="h-16 w-16 shrink-0 rounded-xl object-cover" /> :
+                          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-[#EFE3CC]"><Gift size={22} className="text-[#C73E1D]" /></div>}
+                        <div className="min-w-0 flex-1">
+                          <h4 className="truncate text-sm font-bold">{reward.name}</h4>
+                          <p className="text-sm font-bold text-[#C73E1D]">{Number(reward.points_cost).toLocaleString()} points</p>
+                          {reward.description && <p className="mt-1 line-clamp-2 text-xs text-gray-500">{reward.description}</p>}
+                          <span className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${reward.is_available ? "bg-green-50 text-green-700" : "bg-red-50 text-red-700"}`}>
+                            {reward.is_available ? "Available" : "Unavailable"}
                           </span>
                         </div>
-                        <ChevronDown size={18} />
-                      </summary>
-
-                      <div className="space-y-3 p-3">
-                        {groupedRewards[category].map((reward) => (
-                          <article
-                            key={reward.id}
-                            className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#F9F5EF] p-4"
-                          >
-                            <div className="flex min-w-0 flex-1 items-center gap-3">
-                              {reward.image_url ? (
-                                <img
-                                  src={reward.image_url}
-                                  alt={reward.name}
-                                  className="h-16 w-16 shrink-0 rounded-lg object-cover"
-                                />
-                              ) : (
-                                <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-[#EFE3CC]">
-                                  <Gift size={22} />
-                                </div>
-                              )}
-
-                              <div className="min-w-0">
-                                <h4 className="font-semibold">{reward.name}</h4>
-                                <p className="text-xs opacity-60">
-                                  {reward.points_cost} points
-                                </p>
-                                <p className="mt-1 text-xs">
-                                  {reward.is_available ? "Available" : "Unavailable"}
-                                </p>
-                              </div>
-                            </div>
-
-                            <div className="flex gap-2">
-                              <button
-                                type="button"
-                                title="Toggle availability"
-                                onClick={() => void toggleRewardAvailability(reward)}
-                                className="rounded-lg bg-[#EFE3CC] p-2"
-                              >
-                                {reward.is_available ? (
-                                  <Eye size={17} />
-                                ) : (
-                                  <EyeOff size={17} />
-                                )}
-                              </button>
-
-                              <button
-                                type="button"
-                                title="Edit"
-                                onClick={() => editReward(reward)}
-                                className="rounded-lg bg-[#EFE3CC] p-2"
-                              >
-                                <Pencil size={17} />
-                              </button>
-
-                              <button
-                                type="button"
-                                title="Delete"
-                                onClick={() => deleteReward(reward)}
-                                className="rounded-lg bg-red-50 p-2 text-red-700"
-                              >
-                                <Trash2 size={17} />
-                              </button>
-                            </div>
-                          </article>
-                        ))}
                       </div>
-                    </details>
+                      <div className="mt-3 flex justify-end gap-2 border-t border-[#F0E8DC] pt-3">
+                        <button type="button" title="Toggle availability" onClick={() => void toggleRewardAvailability(reward)} className="rounded-lg bg-[#F0E8DC] p-2">
+                          {reward.is_available ? <Eye size={16} /> : <EyeOff size={16} />}
+                        </button>
+                        <button type="button" title="Edit" onClick={() => { setRewardModal(null); editReward(reward); }} className="rounded-lg bg-[#EFE3CC] p-2"><Pencil size={16} /></button>
+                        <button type="button" title="Delete" onClick={() => deleteReward(reward)} className="rounded-lg bg-red-50 p-2 text-red-700"><Trash2 size={16} /></button>
+                      </div>
+                    </article>
                   ))}
-
-                  {rewards.length === 0 && (
-                    <p className="rounded-xl bg-white py-6 text-center text-sm opacity-60">
-                      No rewards found. Add your first reward above.
-                    </p>
+                  {rewards.filter((reward) => selectedRewardCategory === "All Items" || reward.category === selectedRewardCategory).length === 0 && (
+                    <div className="rounded-xl border border-dashed border-[#E8DDCC] py-12 text-center">
+                      <FolderOpen size={35} className="mx-auto mb-3 text-[#C73E1D]" />
+                      <p className="text-sm font-bold">No rewards found</p>
+                      <p className="mt-1 text-xs text-gray-500">This category is currently empty.</p>
+                    </div>
                   )}
                 </div>
               </div>
-            )}
+            </div>
+          </div>
+        </div>
+      </div>
+    )}
+  </div>
+)}
 
             {/* ================================== */}
             {/* ANNOUNCEMENTS */}
